@@ -87,11 +87,11 @@
     .topbar-inner {
       max-width: 1120px;
       margin: 0 auto;
-      padding: 12px 16px;
+      padding: 8px 14px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      gap: 10px;
       flex-wrap: wrap;
     }
     .brand {
@@ -174,7 +174,7 @@
     .container {
       max-width: 1120px;
       margin: 0 auto;
-      padding: 20px 16px 80px;
+      padding: 12px 14px 48px;
     }
 
     .view { display: none; }
@@ -288,8 +288,8 @@
     .stats-grid {
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 12px;
-      margin-bottom: 18px;
+      gap: 8px;
+      margin-bottom: 10px;
     }
     @media (max-width: 640px) {
       .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -298,71 +298,79 @@
       background: var(--bg-card);
       border: 1px solid var(--border);
       border-radius: var(--radius-sm);
-      padding: 14px 16px;
+      padding: 8px 12px;
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 8px;
     }
-    .stat-label { font-size: 0.78rem; color: var(--text-muted); font-weight: 600; }
-    .stat-value { font-size: 1.55rem; font-weight: 800; margin-top: 2px; letter-spacing: -0.02em; }
+    .stat-label { font-size: 0.78rem; color: var(--text-muted); font-weight: 600; white-space: nowrap; }
+    .stat-value { font-size: 1.18rem; font-weight: 800; letter-spacing: -0.02em; }
 
     /* Study Area */
     .study-controls {
       background: var(--bg-card);
       border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 14px 16px;
-      margin-bottom: 18px;
+      border-radius: 12px;
+      padding: 9px 12px;
+      margin-bottom: 10px;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 12px;
+      gap: 8px;
       flex-wrap: wrap;
     }
+    .study-controls .select {
+      padding: 6px 10px;
+      font-size: 0.86rem;
+    }
     .study-card {
-      max-width: 860px;
+      max-width: 920px;
       margin: 0 auto;
       background: var(--bg-card);
       border: 1px solid var(--border);
-      border-radius: 18px;
+      border-radius: 14px;
       overflow: hidden;
       box-shadow: var(--shadow);
     }
     .study-card-header {
-      padding: 13px 18px;
+      padding: 8px 14px;
       border-bottom: 1px solid var(--border);
       background: var(--bg-elev);
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
+      gap: 8px;
       flex-wrap: wrap;
     }
     .study-card-body {
-      padding: 22px;
+      padding: 12px 14px;
     }
 
     .photo-stage {
       position: relative;
       background: #050811;
-      border-radius: 14px;
+      border-radius: 10px;
       border: 1px solid var(--border);
-      min-height: 280px;
+      min-height: 150px;
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
       overflow: hidden;
-      margin-bottom: 16px;
+      margin-bottom: 10px;
     }
     .photo-stage img {
       max-width: 100%;
-      max-height: 460px;
+      max-height: 310px;
       object-fit: contain;
       cursor: zoom-in;
       display: block;
     }
     .photo-thumbs {
       display: flex;
-      gap: 8px;
-      padding: 10px;
+      gap: 6px;
+      padding: 6px;
       background: rgba(15, 23, 42, 0.85);
       width: 100%;
       justify-content: center;
@@ -370,8 +378,8 @@
       border-top: 1px solid rgba(255,255,255,0.08);
     }
     .photo-thumb {
-      width: 58px;
-      height: 44px;
+      width: 52px;
+      height: 38px;
       object-fit: cover;
       border-radius: 6px;
       border: 2px solid transparent;
@@ -386,39 +394,43 @@
     .hint-panel {
       background: var(--bg-soft);
       border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 15px 16px;
-      margin-top: 12px;
+      border-radius: 10px;
+      padding: 10px 13px;
+      margin-top: 8px;
+      font-size: 0.93rem;
+    }
+    .stem-text {
       white-space: pre-wrap;
-      font-size: 0.96rem;
+      line-height: 1.5;
     }
     .hint-title {
-      font-size: 0.78rem;
+      font-size: 0.74rem;
       font-weight: 800;
       color: var(--primary);
       text-transform: uppercase;
       letter-spacing: 0.04em;
-      margin-bottom: 6px;
+      margin-bottom: 4px;
     }
 
     .choice-list {
       display: flex;
       flex-direction: column;
-      gap: 8px;
-      margin-top: 8px;
+      gap: 6px;
+      margin-top: 4px;
     }
     .choice-item {
       text-align: left;
-      padding: 11px 14px;
-      border-radius: 10px;
+      padding: 8px 11px;
+      border-radius: 8px;
       border: 1px solid var(--border);
       background: var(--bg-elev);
       color: var(--text);
       cursor: pointer;
-      font-size: 0.94rem;
+      font-size: 0.91rem;
+      line-height: 1.4;
       display: flex;
       align-items: flex-start;
-      gap: 10px;
+      gap: 8px;
       transition: all 0.14s ease;
     }
     .choice-item:hover { border-color: var(--primary); background: var(--primary-soft); }
@@ -427,59 +439,59 @@
     .choice-item.wrong { border-color: var(--danger); background: var(--danger-soft); }
     .choice-num {
       flex-shrink: 0;
-      width: 24px;
-      height: 24px;
+      width: 22px;
+      height: 22px;
       border-radius: 50%;
       background: var(--bg-soft);
       border: 1px solid var(--border);
       display: grid;
       place-items: center;
-      font-size: 0.8rem;
+      font-size: 0.76rem;
       font-weight: 800;
     }
 
     .answer-box {
-      margin-top: 18px;
-      padding: 18px;
-      border-radius: 14px;
+      margin-top: 10px;
+      padding: 12px 14px;
+      border-radius: 12px;
       background: var(--success-soft);
       border: 1px solid rgba(16, 185, 129, 0.4);
     }
     .answer-disease {
-      font-size: 1.35rem;
+      font-size: 1.15rem;
       font-weight: 800;
       color: var(--text);
-      margin-top: 4px;
+      margin-top: 3px;
       word-break: keep-all;
     }
     .answer-exp {
-      margin-top: 12px;
-      padding-top: 12px;
+      margin-top: 8px;
+      padding-top: 8px;
       border-top: 1px solid rgba(16, 185, 129, 0.25);
       white-space: pre-wrap;
-      font-size: 0.92rem;
+      font-size: 0.89rem;
       color: var(--text);
     }
 
     .rating-bar {
       display: grid;
       grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 10px;
-      margin-top: 18px;
+      gap: 8px;
+      margin-top: 10px;
     }
     @media (max-width: 560px) {
       .rating-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
     .rate-btn {
-      padding: 12px 10px;
-      border-radius: 12px;
+      padding: 9px 8px;
+      border-radius: 10px;
       border: 1px solid var(--border);
       background: var(--bg-soft);
       cursor: pointer;
       display: flex;
       flex-direction: column;
       align-items: center;
-      gap: 3px;
+      gap: 2px;
       transition: all 0.15s ease;
     }
     .rate-btn:hover { transform: translateY(-2px); }
@@ -830,7 +842,7 @@
 
       <nav class="nav-tabs" aria-label="메인 메뉴">
         <button class="nav-btn active" data-view="study">학습 <span class="badge-count" id="navDueCount">0</span></button>
-        <button class="nav-btn" data-view="import">PDF / 사진 / 빠른 등록</button>
+        <button class="nav-btn" data-view="import">사진 OCR / PDF / 등록</button>
         <button class="nav-btn" data-view="manage">카드 관리 <span class="badge-count" id="navTotalCount">0</span></button>
         <button class="nav-btn" data-view="backup">백업 / 설정</button>
       </nav>
@@ -904,13 +916,13 @@
     <!-- ==================== VIEW 2: IMPORT ==================== -->
     <section id="view-import" class="view">
       <div class="subtabs">
-        <button class="subtab-btn active" data-import-tab="pdf">PDF 통째로 자동 분류</button>
-        <button class="subtab-btn" data-import-tab="imgq">사진 문제 업로드 (이미지 OCR)</button>
+        <button class="subtab-btn active" data-import-tab="imgq">사진 문제 업로드 (이미지 OCR)</button>
+        <button class="subtab-btn" data-import-tab="pdf">PDF 통째로 자동 분류</button>
         <button class="subtab-btn" data-import-tab="paste">텍스트 + 사진 복붙 등록</button>
       </div>
 
       <!-- PDF Import Panel -->
-      <div id="import-tab-pdf">
+      <div id="import-tab-pdf" style="display: none;">
         <div class="card-box">
           <div class="row-between mb-2">
             <div>
@@ -976,7 +988,7 @@
       </div>
 
       <!-- Image Question (Photo + Text OCR) Panel -->
-      <div id="import-tab-imgq" style="display: none;">
+      <div id="import-tab-imgq">
         <div class="card-box">
           <div class="row-between mb-2">
             <div>
@@ -3828,7 +3840,7 @@
         ? `
           <div class="hint-panel">
             <div class="hint-title">임상 증례 / 발문</div>
-            <div>${escapeHtml(currentCard.stem)}</div>
+            <div class="stem-text">${escapeHtml(currentCard.stem)}</div>
           </div>
         `
         : '';
@@ -3866,7 +3878,7 @@
           </div>
         `
         : `
-          <div class="row-between mt-3">
+          <div class="row-between mt-2">
             <div class="row">
               ${currentCard.stem ? `
                 <button class="btn btn-sm" onclick="toggleStemHint()">
@@ -3879,7 +3891,7 @@
                 </button>
               ` : ''}
             </div>
-            <button class="btn btn-primary" style="min-width: 180px; padding: 11px 20px;" onclick="revealAnswer()">
+            <button class="btn btn-primary" style="min-width: 165px; padding: 9px 18px;" onclick="revealAnswer()">
               정답 확인 <span class="kbd" style="margin-left:6px;background:rgba(255,255,255,0.2);color:#fff;border-color:transparent;">Space</span>
             </button>
           </div>
