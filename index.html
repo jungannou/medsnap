@@ -875,7 +875,7 @@
             <option value="hard">어려움 / 오답 집중</option>
           </select>
           <select id="studyModeSelect" class="select" style="width: auto;">
-            <option value="photo">사진 병명 맞추기 (Anki)</option>
+            <option value="photo">사진·발문 병명 맞추기 (Anki)</option>
             <option value="mcq">실전 객관식 모드</option>
           </select>
         </div>
@@ -2122,7 +2122,7 @@
     function nextStudyCard() {
       currentCard = studyQueue.length ? studyQueue[0] : null;
       currentImgIdx = 0;
-      showStemHint = false;
+      showStemHint = true;
       showChoiceHint = false;
       isRevealed = false;
       selectedMcqIdx = null;
@@ -2183,9 +2183,9 @@
           </div>
         `
         : `
-          <div class="photo-stage" style="min-height: 110px; padding: 18px; background: var(--bg-soft);">
-            <div style="color: var(--text-muted); font-size: 0.9rem;">등록된 임상 사진이 없는 텍스트 문항입니다.</div>
-            ${currentCard.pageImage ? `<button class="btn btn-sm mt-1" onclick="openCropForCard('${currentCard.id}')">✂️ 원본 슬라이드에서 사진 자르기</button>` : ''}
+          <div class="photo-stage" style="min-height: auto; padding: 11px 16px; background: var(--bg-soft); flex-direction: row; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+            <span style="color: var(--text-muted); font-size: 0.84rem;">텍스트 문항 (첨부 사진 없음)</span>
+            ${currentCard.pageImage ? `<button class="btn btn-sm" onclick="openCropForCard('${currentCard.id}')">✂️ 원본 슬라이드에서 사진 자르기</button>` : ''}
           </div>
         `;
 
@@ -2262,7 +2262,7 @@
             <div class="row">
               ${!isMcq && currentCard.stem ? `
                 <button class="btn btn-sm" onclick="toggleStemHint()">
-                  ${showStemHint ? '발문 숨기기' : '💡 발문 힌트 [H]'}
+                  ${showStemHint ? '🙈 발문 숨기기 [H]' : '💡 발문 보기 [H]'}
                 </button>
               ` : ''}
               ${!isMcq && currentCard.choices && currentCard.choices.length ? `
