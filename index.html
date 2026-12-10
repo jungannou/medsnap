@@ -1017,7 +1017,7 @@
               </label>
               <label class="checkbox-label">
                 <input type="checkbox" id="optImgDetectColor" checked />
-                색상·밑줄 표시된 정답 선지 자동 감지
+                파란색 정답 선지 자동 감지 (픽셀 분석 + AI 이중 감지)
               </label>
             </div>
           </div>
@@ -1441,6 +1441,7 @@
     // Edit modal state
     let editImages = [];
     let editPageImage = null;
+    let editAnswerChoiceIndex = -1;
 
     // Cropper state
     let cropCallback = null;
@@ -2946,6 +2947,243 @@
       }
     }
 
+    function detectBlueChoiceOnCanvas(canvas, bg, photoBoxes, numChoices, geminiYRanges) {
+      if (!canvas || numChoices < 2) return { choiceIndex: -1, method: 'none' };
+      const W = canvas.width;
+      const H = canvas.height;
+      if (W < 40 || H < 40) return { choiceIndex: -1, method: 'none' };
+
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      const data = ctx.getImageData(0, 0, W, H).data;
+      const bgR = bg?.[0] ?? 255;
+      const bgG = bg?.[1] ?? 255;
+      const bgB = bg?.[2] ?? 255;
+      const bgLum = 0.299 * bgR + 0.587 * bgG + 0.114 * bgB;
+
+      const nonBg = new Uint8Array(W * H);
+      const blueMask = new Uint8Array(W * H);
+
+      for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+        const r = data[i], g = data[i + 1], b = data[i + 2];
+        const dr = Math.abs(r - bgR);
+        const dg = Math.abs(g - bgG);
+        const db = Math.abs(b - bgB);
+        if (dr > 26 || dg > 26 || db > 26) {
+          nonBg[p] = 1;
+          // Distinctly blue text pixel (covers navy, royal blue, steel blue, cyan-blue; ignores black/gray/red)
+          const isBlue = bgLum > 140
+            ? (b - r >= 18 && b - g >= -12 && b >= 55)
+            : (b - r >= 22 && b - g >= -12 && b >= 85);
+          if (isBlue) blueMask[p] = 1;
+        }
+      }
+
+      // Mask out detected clinical photo boxes so blue tint in photos never interferes
+      for (const box of (photoBoxes || [])) {
+        const px0 = Math.max(0, Math.floor(box.x0) - 5);
+        const py0 = Math.max(0, Math.floor(box.y0) - 5);
+        const px1 = Math.min(W, Math.ceil(box.x1) + 5);
+        const py1 = Math.min(H, Math.ceil(box.y1) + 5);
+        for (let y = py0; y < py1; y++) {
+          const off = y * W;
+          for (let x = px0; x < px1; x++) {
+            nonBg[off + x] = 0;
+            blueMask[off + x] = 0;
+          }
+        }
+      }
+
+      // Mask out small top-right watermark area (e.g., author stamp)
+      const wmH = Math.floor(H * 0.07);
+      const wmX = Math.floor(W * 0.65);
+      for (let y = 0; y < wmH; y++) {
+        const off = y * W;
+        for (let x = wmX; x < W; x++) {
+          nonBg[off + x] = 0;
+          blueMask[off + x] = 0;
+        }
+      }
+
+      let totalBlue = 0;
+      for (let p = 0; p < blueMask.length; p++) totalBlue += blueMask[p];
+      if (totalBlue < 18) return { choiceIndex: -1, method: 'no_blue_pixels' };
+
+      const pickWinner = (stats, methodName) => {
+        if (!stats || stats.length !== numChoices) return null;
+        const ratios = stats.map(s => s.ratio);
+        const sortedR = [...ratios].sort((a, b) => a - b);
+        const med = sortedR[Math.floor(sortedR.length / 2)] || 0;
+        let bestIdx = 0;
+        for (let i = 1; i < stats.length; i++) {
+          if (stats[i].ratio > stats[bestIdx].ratio) bestIdx = i;
+        }
+        const best = stats[bestIdx];
+        const secondR = sortedR.length >= 2 ? sortedR[sortedR.length - 2] : 0;
+        const sortedCnt = stats.map(s => s.blue).sort((a, b) => a - b);
+        const secondCnt = sortedCnt.length >= 2 ? sortedCnt[sortedCnt.length - 2] : 0;
+
+        const strongRatioWin = best.blue >= 18 && best.ratio >= 0.14 && (best.ratio - med) >= 0.10 && (best.ratio - secondR) >= 0.08;
+        const exclusiveBlueWin = best.blue >= 25 && secondCnt <= 4 && best.ratio >= 0.04;
+
+        if (strongRatioWin || exclusiveBlueWin) {
+          return { choiceIndex: bestIdx, method: methodName, confidence: best.ratio };
+        }
+        return null;
+      };
+
+      // --- Strategy A: Local horizontal text-band segmentation (pixel-accurate to 1px) ---
+      const bands = [];
+      let inBand = false;
+      let startY = 0;
+      for (let y = 0; y < H; y++) {
+        let rCnt = 0;
+        const off = y * W;
+        for (let x = 0; x < W; x++) rCnt += nonBg[off + x];
+        if (rCnt > 3 && !inBand) {
+          inBand = true;
+          startY = y;
+        } else if (rCnt <= 3 && inBand) {
+          inBand = false;
+          if (y - startY >= 5) bands.push({ y0: startY, y1: y });
+        }
+      }
+      if (inBand && H - startY >= 5) bands.push({ y0: startY, y1: H });
+
+      const bandInfo = [];
+      for (const b of bands) {
+        let minX = W;
+        let ink = 0;
+        let blue = 0;
+        for (let y = b.y0; y < b.y1; y++) {
+          const off = y * W;
+          for (let x = 0; x < W; x++) {
+            if (nonBg[off + x]) {
+              ink++;
+              if (x < minX) minX = x;
+              if (blueMask[off + x]) blue++;
+            }
+          }
+        }
+        if (ink > 0) {
+          bandInfo.push({
+            y0: b.y0,
+            y1: b.y1,
+            midY: (b.y0 + b.y1) / 2,
+            x0: minX,
+            ink,
+            blue,
+            ratio: blue / ink
+          });
+        }
+      }
+
+      let choiceBands = null;
+      if (photoBoxes && photoBoxes.length > 0) {
+        const lowestPhotoY1 = Math.max(...photoBoxes.map(b => b.y1));
+        const below = bandInfo.filter(b => b.y0 >= lowestPhotoY1 - 8);
+        if (below.length >= numChoices) choiceBands = below;
+      }
+
+      if (!choiceBands && bandInfo.length >= numChoices) {
+        if (bandInfo.length === numChoices) {
+          choiceBands = bandInfo;
+        } else {
+          let maxGap = -1;
+          let splitIdx = -1;
+          for (let i = 1; i < bandInfo.length; i++) {
+            if (bandInfo.length - i >= numChoices) {
+              const gap = bandInfo[i].y0 - bandInfo[i - 1].y1;
+              if (gap > maxGap) {
+                maxGap = gap;
+                splitIdx = i;
+              }
+            }
+          }
+          const heights = bandInfo.map(b => b.y1 - b.y0).sort((a, b) => a - b);
+          const medH = heights[Math.floor(heights.length / 2)] || 18;
+          if (splitIdx > 0 && maxGap >= medH * 0.65) {
+            choiceBands = bandInfo.slice(splitIdx);
+          } else {
+            choiceBands = bandInfo.slice(bandInfo.length - numChoices);
+          }
+        }
+      }
+
+      let localResult = null;
+      if (choiceBands && choiceBands.length >= numChoices) {
+        let groups = [];
+        if (choiceBands.length === numChoices) {
+          groups = choiceBands.map(b => [b]);
+        } else {
+          const minX0 = Math.min(...choiceBands.map(b => b.x0));
+          const xTol = Math.max(12, Math.round(W * 0.035));
+          const starts = [];
+          for (let i = 0; i < choiceBands.length; i++) {
+            if (choiceBands[i].x0 <= minX0 + xTol) starts.push(i);
+          }
+          if (starts.length === numChoices) {
+            for (let k = 0; k < starts.length; k++) {
+              const si = starts[k];
+              const ei = k + 1 < starts.length ? starts[k + 1] : choiceBands.length;
+              groups.push(choiceBands.slice(si, ei));
+            }
+          } else {
+            const topY = choiceBands[0].y0;
+            const botY = choiceBands[choiceBands.length - 1].y1;
+            const span = Math.max(1, botY - topY);
+            groups = Array.from({ length: numChoices }, () => []);
+            for (const b of choiceBands) {
+              const gi = Math.min(numChoices - 1, Math.max(0, Math.floor(((b.midY - topY) / span) * numChoices)));
+              groups[gi].push(b);
+            }
+          }
+        }
+
+        if (groups.length === numChoices) {
+          const stats = groups.map(grp => {
+            const ink = grp.reduce((s, b) => s + b.ink, 0);
+            const blue = grp.reduce((s, b) => s + b.blue, 0);
+            return { ink, blue, ratio: blue / Math.max(1, ink) };
+          });
+          localResult = pickWinner(stats, 'local_band_pixel');
+        }
+      }
+
+      // If local band segmentation found a very clean high-confidence blue choice, return immediately
+      if (localResult && localResult.confidence >= 0.30) {
+        return localResult;
+      }
+
+      // --- Strategy B: Measure blue pixels inside Gemini's choice_y_ranges ---
+      if (Array.isArray(geminiYRanges) && geminiYRanges.length === numChoices) {
+        const stats = [];
+        let ok = true;
+        for (const yr of geminiYRanges) {
+          if (!Array.isArray(yr) || yr.length !== 2) { ok = false; break; }
+          const y0 = Math.max(0, Math.round((Number(yr[0]) / 1000) * H) - 3);
+          const y1 = Math.min(H, Math.round((Number(yr[1]) / 1000) * H) + 3);
+          if (Number.isNaN(y0) || Number.isNaN(y1) || y1 <= y0 + 2) { ok = false; break; }
+          let ink = 0, blue = 0;
+          for (let y = y0; y < y1; y++) {
+            const off = y * W;
+            for (let x = 0; x < W; x++) {
+              if (nonBg[off + x]) {
+                ink++;
+                if (blueMask[off + x]) blue++;
+              }
+            }
+          }
+          stats.push({ ink, blue, ratio: blue / Math.max(1, ink) });
+        }
+        if (ok) {
+          const yRangeResult = pickWinner(stats, 'gemini_yrange_pixel');
+          if (yRangeResult) return yRangeResult;
+        }
+      }
+
+      return localResult || { choiceIndex: -1, method: 'ambiguous' };
+    }
+
     async function callGeminiVisionOcr(jpegDataUrl, cfg, options) {
       const base64Data = jpegDataUrl.includes(',') ? jpegDataUrl.split(',')[1] : jpegDataUrl;
       const autoExplain = Boolean(options.autoExplain);
@@ -2953,12 +3191,14 @@
 
       const prompt = [
         '당신은 대한민국 의과대학 객관식 기출문제 이미지를 정확히 전사하고 분류하는 도우미입니다.',
-        '첨부된 문제 이미지에서 텍스트와 시각적 정보를 분석해 반드시 아래 JSON 형식만 출력하세요(마크다운 설명 금지).',
+        '첨부된 문제 이미지에서 텍스트와 글씨 색상을 정밀하게 분석해 반드시 아래 JSON 형식만 출력하세요(마크다운 설명 금지).',
         '{',
         '  "stem": "발문 원문 그대로 (맞춤법·띄어쓰기 정확하게, 한 문장 내 어색한 줄바꿈은 공백으로 자연스럽게 연결. 상단 출제자 워터마크는 제외)",',
         '  "choices": ["1번 선지 내용 (앞의 1), ① 등 번호 기호는 제거)", "2번 선지 내용", ...],',
-        '  "highlighted_choice_index": -1,',
-        '  "inferred_choice_index": -1,',
+        '  "choice_colors": ["black", "black", "black", "blue", "black"],',
+        '  "blue_choice_number": 0,',
+        '  "choice_y_ranges": [[ymin, ymax], ...],',
+        '  "inferred_choice_number": 0,',
         '  "disease": "사진·증례의 핵심 질환명 또는 주제 (한글과 영어 병기, 예: 스테로이드 유발 후낭하 백내장 (Steroid-induced posterior subcapsular cataract))",',
         '  "explanation": "핵심 감별 소견과 정답 근거 요약 2-3문장 (의학 용어는 영어 병기)",',
         '  "photo_boxes": [[ymin, xmin, ymax, xmax]]',
@@ -2966,12 +3206,13 @@
         '규칙:',
         '1. stem과 choices는 이미지에 적힌 한글·영어·숫자·단위를 오타 없이 최대한 정확하게 옮기세요.',
         detectColor
-          ? '2. highlighted_choice_index: 이미지에서 파란색/빨간색 글씨, 굵은 강조, 밑줄, 동그라미, 체크 표시 등으로 정답 표시가 되어 있는 선지가 있으면 0부터 시작하는 인덱스(1번=0, 2번=1, 3번=2, 4번=3, 5번=4)를 적으세요. 시각적 표시가 전혀 없으면 -1을 적으세요.'
-          : '2. highlighted_choice_index는 -1로 두세요.',
+          ? '2. choice_colors 및 blue_choice_number (매우 중요): 기출문제의 정답 선지 1개는 다른 검은색/회색 선지들과 달리 파란색(청색·남색·하늘색) 글씨로 표시되어 있습니다. 밑줄은 정답 표시가 아닙니다. 각 선지의 실제 글자 색상을 하나씩 확인해 choice_colors에 "black" 또는 "blue"로 기록하고, 파란색으로 쓰인 선지의 번호(1부터 시작: 1, 2, 3, 4, 5 중 하나)를 blue_choice_number에 적으세요. 파란색 선지가 전혀 없으면 0을 적으세요.'
+          : '2. choice_colors는 빈 배열 [], blue_choice_number는 0으로 두세요.',
+        '3. choice_y_ranges: choices 배열과 같은 개수로, 각 선지 텍스트가 이미지 전체 높이(0-1000)에서 차지하는 [ymin, ymax] 세로 범위를 순서대로 적으세요.',
         autoExplain
-          ? '3. inferred_choice_index: 선지가 2개 이상이면 의학적으로 정답인 선지의 0부터 시작하는 인덱스를 적고, disease와 explanation도 간결하고 정확하게 작성하세요.'
-          : '3. inferred_choice_index는 -1, disease와 explanation은 빈 문자열("")로 두세요.',
-        '4. photo_boxes: 이미지 안에 포함된 임상 사진, 내시경, 세극등, CT/MRI/X-ray, 조직사진, 도표의 바운딩 박스를 0-1000 정규화 좌표 [ymin, xmin, ymax, xmax] 배열로 반환하세요(글자 영역 제외, 사진이 없으면 빈 배열 []).'
+          ? '4. inferred_choice_number: 선지가 2개 이상이면 의학적으로 정답인 선지 번호(1부터 시작: 1-5)를 적고, disease와 explanation도 간결하고 정확하게 작성하세요.'
+          : '4. inferred_choice_number는 0, disease와 explanation은 빈 문자열("")로 두세요.',
+        '5. photo_boxes: 이미지 안에 포함된 임상 사진, 내시경, 세극등, CT/MRI/X-ray, 조직사진, 도표의 바운딩 박스를 0-1000 정규화 좌표 [ymin, xmin, ymax, xmax] 배열로 반환하세요(글자 영역 제외, 사진이 없으면 빈 배열 []).'
       ].join('\n');
 
       const tryModels = [(cfg.model || DEFAULT_GEMINI_MODEL).replace(/^models\//, '')];
@@ -3150,12 +3391,14 @@
           let bg = [255, 255, 255];
           const extractedImages = [];
 
-          if (autoCrop) {
+          if (autoCrop || detectColor) {
             const det = detectPhotoRegionsFromCanvas(workCanvas);
-            photoBoxes = det.boxes;
             bg = det.bg;
-            for (const box of photoBoxes) {
-              extractedImages.push(cropBoxFromCanvas(workCanvas, box));
+            photoBoxes = det.boxes;
+            if (autoCrop) {
+              for (const box of photoBoxes) {
+                extractedImages.push(cropBoxFromCanvas(workCanvas, box));
+              }
             }
           }
 
@@ -3184,25 +3427,7 @@
               ? g.choices.map(x => cleanChoiceText(String(x || ''))).filter(Boolean)
               : [];
 
-            const hlIdx = typeof g.highlighted_choice_index === 'number' ? g.highlighted_choice_index : -1;
-            const infIdx = typeof g.inferred_choice_index === 'number' ? g.inferred_choice_index : -1;
-            const disease = String(g.disease || '').trim();
-            explanation = String(g.explanation || '').trim();
-
-            if (hlIdx >= 0 && hlIdx < choices.length) {
-              answerChoiceIndex = hlIdx;
-              colorDetected = true;
-            } else if (autoExplain && infIdx >= 0 && infIdx < choices.length) {
-              answerChoiceIndex = infIdx;
-            }
-
-            if (disease) {
-              answer = answerChoiceIndex >= 0 ? `${disease} (정답: ${answerChoiceIndex + 1}번)` : disease;
-            } else if (answerChoiceIndex >= 0) {
-              answer = choices[answerChoiceIndex];
-            }
-
-            // Fallback photo crop using Gemini bounding boxes if local detector found none
+            // Fallback photo crop using Gemini bounding boxes first (so blue pixel detector masks all photos cleanly)
             if (autoCrop && extractedImages.length === 0 && Array.isArray(g.photo_boxes) && g.photo_boxes.length > 0) {
               for (const b of g.photo_boxes) {
                 if (!Array.isArray(b) || b.length !== 4) continue;
@@ -3219,6 +3444,54 @@
                   extractedImages.push(cropBoxFromCanvas(workCanvas, { x0, y0, x1, y1 }));
                 }
               }
+            }
+
+            // Dual Blue Answer Choice Detection:
+            // (1) Deterministic pixel-level blue ink detector on original canvas
+            let pixelBlueIdx = -1;
+            if (detectColor && choices.length >= 2) {
+              const pixDet = detectBlueChoiceOnCanvas(workCanvas, bg, photoBoxes, choices.length, g.choice_y_ranges);
+              if (pixDet && pixDet.choiceIndex >= 0 && pixDet.choiceIndex < choices.length) {
+                pixelBlueIdx = pixDet.choiceIndex;
+              }
+            }
+
+            // (2) Gemini vision blue choice detection (1-based blue_choice_number + choice_colors array)
+            let aiBlueIdx = -1;
+            if (detectColor && choices.length >= 2) {
+              const bNum = parseInt(g.blue_choice_number, 10);
+              if (!Number.isNaN(bNum) && bNum >= 1 && bNum <= choices.length) {
+                aiBlueIdx = bNum - 1;
+              } else if (Array.isArray(g.choice_colors) && g.choice_colors.length === choices.length) {
+                const blueIndices = [];
+                g.choice_colors.forEach((col, ci) => {
+                  if (/blue|cyan|navy|파란|파랑|청색/i.test(String(col || ''))) blueIndices.push(ci);
+                });
+                if (blueIndices.length === 1) aiBlueIdx = blueIndices[0];
+              }
+            }
+
+            // (3) Medical reasoning fallback (1-based inferred_choice_number)
+            const infNum = parseInt(g.inferred_choice_number, 10);
+            const infIdx = !Number.isNaN(infNum) && infNum >= 1 && infNum <= choices.length ? infNum - 1 : -1;
+
+            const disease = String(g.disease || '').trim();
+            explanation = String(g.explanation || '').trim();
+
+            if (pixelBlueIdx >= 0) {
+              answerChoiceIndex = pixelBlueIdx;
+              colorDetected = true;
+            } else if (aiBlueIdx >= 0) {
+              answerChoiceIndex = aiBlueIdx;
+              colorDetected = true;
+            } else if (autoExplain && infIdx >= 0) {
+              answerChoiceIndex = infIdx;
+            }
+
+            if (disease) {
+              answer = answerChoiceIndex >= 0 ? `${disease} (정답: ${answerChoiceIndex + 1}번)` : disease;
+            } else if (answerChoiceIndex >= 0) {
+              answer = `${answerChoiceIndex + 1}번: ${choices[answerChoiceIndex]}`;
             }
 
             ocrBadgeText = '✨ Gemini OCR';
@@ -3332,7 +3605,7 @@
           const chips = (c.choices || [])
             .map((ch, ci) => {
               const isSel = c.answerChoiceIndex === ci || (c.answer && c.answer === ch);
-              return `<button type="button" class="choice-chip ${isSel ? 'selected' : ''}" data-imgq-pidx="${idx}" data-imgq-cidx="${ci}">${ci + 1}. ${escapeHtml(ch)}</button>`;
+              return `<button type="button" class="choice-chip ${isSel ? 'selected' : ''}" data-imgq-pidx="${idx}" data-imgq-cidx="${ci}">${isSel ? '✓ ' : ''}${ci + 1}. ${escapeHtml(ch)}</button>`;
             })
             .join('');
 
@@ -3358,7 +3631,7 @@
                     </label>
                     <span class="pill ${c._autoCropped ? 'pill-blue' : 'pill-amber'}">${c._autoCropped ? '임상 사진 자동 추출' : '사진 수동 자르기 가능'}</span>
                     ${c._ocrBadge ? `<span class="pill pill-green">${escapeHtml(c._ocrBadge)}</span>` : ''}
-                    ${c._colorDetected ? `<span class="pill pill-green">표시 정답 자동 감지</span>` : ''}
+                    ${c._colorDetected ? `<span class="pill pill-green">🔵 파란 정답(${c.answerChoiceIndex + 1}번) 감지</span>` : ''}
                   </div>
                   <button type="button" class="btn btn-ghost btn-sm" data-imgq-del="${idx}">제거</button>
                 </div>
@@ -3923,6 +4196,7 @@
       document.getElementById('editChoices').value = (c.choices || []).join('\n');
       editImages = [...(c.images || [])];
       editPageImage = c.pageImage || null;
+      editAnswerChoiceIndex = typeof c.answerChoiceIndex === 'number' ? c.answerChoiceIndex : -1;
 
       document.getElementById('editCropSlideBtn').style.display = editPageImage ? 'inline-flex' : 'none';
       renderEditGallery();
@@ -3937,13 +4211,28 @@
         .filter(Boolean);
       const ans = document.getElementById('editAnswer').value.trim();
       document.getElementById('editChoiceChips').innerHTML = lines
-        .map((ch, i) => `
-          <button type="button" class="choice-chip ${ans === ch ? 'selected' : ''}" onclick="document.getElementById('editAnswer').value = ${JSON.stringify(ch)}; renderEditChoiceChips();">
-            ${i + 1}. ${escapeHtml(ch)}
-          </button>
-        `)
+        .map((ch, i) => {
+          const isSel = editAnswerChoiceIndex === i || (editAnswerChoiceIndex < 0 && ans === ch);
+          return `
+            <button type="button" class="choice-chip ${isSel ? 'selected' : ''}" onclick="pickEditChoice(${i})">
+              ${isSel ? '✓ ' : ''}${i + 1}. ${escapeHtml(ch)}
+            </button>
+          `;
+        })
         .join('');
     }
+
+    window.pickEditChoice = (i) => {
+      const lines = document.getElementById('editChoices').value
+        .split('\n')
+        .map(s => s.trim())
+        .filter(Boolean);
+      editAnswerChoiceIndex = i;
+      if (lines[i] && !document.getElementById('editAnswer').value.trim()) {
+        document.getElementById('editAnswer').value = lines[i];
+      }
+      renderEditChoiceChips();
+    };
 
     function renderEditGallery() {
       document.getElementById('editGallery').innerHTML = editImages
@@ -4981,7 +5270,8 @@
           .split('\n')
           .map(s => s.trim())
           .filter(Boolean);
-        c.answerChoiceIndex = c.choices.findIndex(ch => ch === c.answer);
+        const exactIdx = c.choices.findIndex(ch => ch === c.answer);
+        c.answerChoiceIndex = exactIdx >= 0 ? exactIdx : (editAnswerChoiceIndex >= 0 && editAnswerChoiceIndex < c.choices.length ? editAnswerChoiceIndex : -1);
         c.images = [...editImages];
         c.updatedAt = Date.now();
 
