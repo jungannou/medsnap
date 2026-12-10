@@ -875,11 +875,19 @@
             <option value="hard">어려움 / 오답 집중</option>
           </select>
           <select id="studyModeSelect" class="select" style="width: auto;">
-            <option value="photo">사진·발문 병명 맞추기 (Anki)</option>
-            <option value="mcq">실전 객관식 모드</option>
+            <option value="photo">Anki 모드 (정답 직접 확인)</option>
+            <option value="mcq">객관식 즉시 채점 모드</option>
           </select>
         </div>
         <div class="row">
+          <label class="checkbox-label">
+            <input type="checkbox" id="defaultShowStem" checked />
+            발문 표시
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="defaultShowChoices" checked />
+            선지 표시
+          </label>
           <label class="checkbox-label">
             <input type="checkbox" id="shuffleToggle" checked />
             랜덤 섞기
@@ -1229,8 +1237,8 @@
     let studyQueue = [];
     let currentCard = null;
     let currentImgIdx = 0;
-    let showStemHint = false;
-    let showChoiceHint = false;
+    let showStemHint = true;
+    let showChoiceHint = true;
     let isRevealed = false;
     let selectedMcqIdx = null;
 
@@ -2122,8 +2130,8 @@
     function nextStudyCard() {
       currentCard = studyQueue.length ? studyQueue[0] : null;
       currentImgIdx = 0;
-      showStemHint = true;
-      showChoiceHint = false;
+      showStemHint = document.getElementById('defaultShowStem').checked;
+      showChoiceHint = document.getElementById('defaultShowChoices').checked;
       isRevealed = false;
       selectedMcqIdx = null;
       renderStudyStage();
@@ -2166,8 +2174,8 @@
       const activeImg = hasImgs ? imgs[Math.min(currentImgIdx, imgs.length - 1)] : null;
       const isMcq = mode === 'mcq';
 
-      const showStem = isMcq || showStemHint || isRevealed;
-      const showChoices = (isMcq || showChoiceHint || isRevealed) && currentCard.choices && currentCard.choices.length > 0;
+      const showStem = showStemHint || isRevealed;
+      const showChoices = (showChoiceHint || isRevealed) && currentCard.choices && currentCard.choices.length > 0;
 
       const photoHtml = hasImgs
         ? `
@@ -2260,14 +2268,14 @@
         : `
           <div class="row-between mt-3">
             <div class="row">
-              ${!isMcq && currentCard.stem ? `
+              ${currentCard.stem ? `
                 <button class="btn btn-sm" onclick="toggleStemHint()">
                   ${showStemHint ? '🙈 발문 숨기기 [H]' : '💡 발문 보기 [H]'}
                 </button>
               ` : ''}
-              ${!isMcq && currentCard.choices && currentCard.choices.length ? `
+              ${currentCard.choices && currentCard.choices.length ? `
                 <button class="btn btn-sm" onclick="toggleChoiceHint()">
-                  ${showChoiceHint ? '선지 숨기기' : '📋 선지 힌트 [C]'}
+                  ${showChoiceHint ? '🙈 선지 숨기기 [C]' : '📋 선지 보기 [C]'}
                 </button>
               ` : ''}
             </div>
@@ -2874,6 +2882,22 @@
       });
 
       // Study Controls
+      const stemCheck = document.getElementById('defaultShowStem');
+      const choiceCheck = document.getElementById('defaultShowChoices');
+      stemCheck.checked = localStorage.getItem('medsnap_show_stem') !== 'false';
+      choiceCheck.checked = localStorage.getItem('medsnap_show_choices') !== 'false';
+
+      stemCheck.addEventListener('change', () => {
+        localStorage.setItem('medsnap_show_stem', String(stemCheck.checked));
+        showStemHint = stemCheck.checked;
+        renderStudyStage();
+      });
+      choiceCheck.addEventListener('change', () => {
+        localStorage.setItem('medsnap_show_choices', String(choiceCheck.checked));
+        showChoiceHint = choiceCheck.checked;
+        renderStudyStage();
+      });
+
       ['studyDeckSelect', 'studyFilterSelect', 'shuffleToggle'].forEach(id => {
         document.getElementById(id).addEventListener('change', buildStudySession);
       });
