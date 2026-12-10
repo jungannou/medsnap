@@ -830,7 +830,7 @@
 
       <nav class="nav-tabs" aria-label="메인 메뉴">
         <button class="nav-btn active" data-view="study">학습 <span class="badge-count" id="navDueCount">0</span></button>
-        <button class="nav-btn" data-view="import">PDF / 빠른 등록</button>
+        <button class="nav-btn" data-view="import">PDF / 사진 / 빠른 등록</button>
         <button class="nav-btn" data-view="manage">카드 관리 <span class="badge-count" id="navTotalCount">0</span></button>
         <button class="nav-btn" data-view="backup">백업 / 설정</button>
       </nav>
@@ -905,6 +905,7 @@
     <section id="view-import" class="view">
       <div class="subtabs">
         <button class="subtab-btn active" data-import-tab="pdf">PDF 통째로 자동 분류</button>
+        <button class="subtab-btn" data-import-tab="imgq">사진 문제 업로드 (이미지 OCR)</button>
         <button class="subtab-btn" data-import-tab="paste">텍스트 + 사진 복붙 등록</button>
       </div>
 
@@ -941,7 +942,7 @@
             <div class="dropzone-icon">📄</div>
             <div class="dropzone-title">PDF 파일을 여기로 드래그하거나 클릭해서 선택하세요</div>
             <div class="dropzone-desc">여러 장의 임상 사진과 객관식 문제가 섞인 기출 PDF도 한 번에 처리합니다.</div>
-            <input type="file" id="pdfFileInput" accept="application/pdf,.pdf" multiple style="display: none;" />
+            <input type="file" id="pdfFileInput" accept="application/pdf,.pdf,image/*" multiple style="display: none;" />
           </div>
 
           <div class="progress-wrap" id="pdfProgressWrap">
@@ -970,6 +971,76 @@
               </div>
             </div>
             <div class="card-grid" id="pdfPreviewList"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Image Question (Photo + Text OCR) Panel -->
+      <div id="import-tab-imgq" style="display: none;">
+        <div class="card-box">
+          <div class="row-between mb-2">
+            <div>
+              <h2 style="font-size: 1.15rem;">사진 문제 파일 업로드 (임상 사진 자동 분리 + 글자 OCR)</h2>
+              <p style="font-size: 0.86rem; color: var(--text-muted); margin-top: 3px;">
+                사진과 발문·선지가 함께 들어 있는 문제 캡처/사진 파일(.jpg, .png)을 여러 장 올려도 임상 사진 영역과 텍스트를 자동 분리합니다. 이 탭에서 바로 <span class="kbd">Ctrl+V</span>로 캡처를 붙여넣을 수도 있습니다.
+              </p>
+            </div>
+          </div>
+
+          <div class="grid-2 mb-2">
+            <div>
+              <label class="label">저장할 덱 이름 (비워두면 '사진 문제 덱' 사용)</label>
+              <input type="text" id="imgqDeckName" class="input" list="deckSuggestions" placeholder="예: 안과 백내장·각막 기출" />
+            </div>
+            <div style="display: flex; flex-direction: column; justify-content: flex-end; gap: 7px; padding-bottom: 2px;">
+              <label class="checkbox-label">
+                <input type="checkbox" id="optImgAutoCrop" checked />
+                임상 사진 영역 자동 추출 (배경 분리)
+              </label>
+              <label class="checkbox-label">
+                <input type="checkbox" id="optImgRunOcr" checked />
+                텍스트 자동 인식 (브라우저 OCR: 한글+영어, 최초 1회 모델 로딩)
+              </label>
+              <label class="checkbox-label">
+                <input type="checkbox" id="optImgDetectColor" checked />
+                색상 강조 선지 정답 자동 감지 (파란색·빨간색 표시)
+              </label>
+            </div>
+          </div>
+
+          <div class="dropzone" id="imgqDropzone">
+            <div class="dropzone-icon">🖼️</div>
+            <div class="dropzone-title">문제 사진 파일을 여기로 드래그하거나 클릭해서 선택하세요</div>
+            <div class="dropzone-desc">JPG, PNG, WEBP 여러 장 동시 업로드 가능 · 화면 캡처 후 바로 Ctrl+V 붙여넣기 지원</div>
+            <input type="file" id="imgqFileInput" accept="image/*" multiple style="display: none;" />
+          </div>
+
+          <div class="progress-wrap" id="imgqProgressWrap">
+            <div class="row-between mb-1">
+              <span id="imgqProgressText" style="font-size: 0.86rem; font-weight: 600;">이미지 분석 준비 중...</span>
+              <span id="imgqProgressPct" style="font-size: 0.84rem; color: var(--text-muted);">0%</span>
+            </div>
+            <div class="progress-bar-bg">
+              <div class="progress-bar-fill" id="imgqProgressBar"></div>
+            </div>
+          </div>
+        </div>
+
+        <div id="imgqPreviewArea" style="display: none;" class="mt-3">
+          <div class="card-box">
+            <div class="row-between">
+              <div>
+                <h3 style="font-size: 1.05rem;">이미지 자동 분류 미리보기 (<span id="imgqPreviewCount">0</span>개 카드)</h3>
+                <p style="font-size: 0.84rem; color: var(--text-muted); margin-top: 2px;">
+                  OCR 오타는 아래 칸에서 바로 고칠 수 있고, 사진 영역이 어긋나면 "사진 다시 자르기"로 원본에서 직접 지정할 수 있습니다.
+                </p>
+              </div>
+              <div class="row">
+                <button class="btn btn-ghost btn-sm" id="btnCancelImgqPreview">초기화</button>
+                <button class="btn btn-success" id="btnSaveImgqParsed">선택한 카드 덱에 저장</button>
+              </div>
+            </div>
+            <div class="card-grid" id="imgqPreviewList"></div>
           </div>
         </div>
       </div>
@@ -1303,6 +1374,7 @@
 
     // Import / Preview state
     let parsedPreviewCards = [];
+    let imgqPreviewCards = [];
     let pasteImages = [];
 
     // Edit modal state
@@ -1574,7 +1646,7 @@
 
     function cleanChoiceText(t) {
       return t
-        .replace(/^\s*(?:[①②③④⑤]|[1-5][.)])\s*/, '')
+        .replace(/^\s*(?:[①②③④⑤]|[1-5]\s*[.)])\s*/, '')
         .replace(/\s+/g, ' ')
         .trim();
     }
@@ -1643,7 +1715,7 @@
 
         for (let i = 0; i < lines.length; i++) {
           const line = lines[i];
-          const strictMatch = line.match(/^([1-5])[.)]\s*(.*)$/);
+          const strictMatch = line.match(/^([1-5])\s*[.)]\s*(.*)$/);
           const looseMatch =
             inChoices && expectedNum >= 4
               ? line.match(new RegExp(`^(${expectedNum})\\s+(.+)$`))
@@ -1925,9 +1997,17 @@
     }
 
     async function handlePdfFiles(files) {
-      const pdfFiles = Array.from(files).filter(f => f.name.toLowerCase().endsWith('.pdf'));
+      const allArr = Array.from(files || []);
+      const pdfFiles = allArr.filter(f => f.name.toLowerCase().endsWith('.pdf'));
+      const imgFiles = allArr.filter(f => (f.type && f.type.startsWith('image/')) || /\.(png|jpe?g|webp|bmp)$/i.test(f.name || ''));
+
+      if (!pdfFiles.length && imgFiles.length) {
+        switchImportSubtab('imgq');
+        handleQuestionImageFiles(imgFiles);
+        return;
+      }
       if (!pdfFiles.length) {
-        showToast('PDF 파일만 업로드할 수 있습니다.', 'error');
+        showToast('PDF 또는 이미지 파일만 업로드할 수 있습니다.', 'error');
         return;
       }
 
@@ -2116,6 +2196,721 @@
     }
 
     /* ============================================================
+       6.5. IMAGE QUESTION UPLOAD (AUTO PHOTO CROP + BROWSER OCR + COLOR ANSWER)
+    ============================================================ */
+    let tesseractScriptPromise = null;
+    let ocrWorkerInstance = null;
+    let ocrProgressCallback = null;
+
+    function loadTesseractScript() {
+      if (window.Tesseract) return Promise.resolve(window.Tesseract);
+      if (tesseractScriptPromise) return tesseractScriptPromise;
+      tesseractScriptPromise = new Promise((resolve, reject) => {
+        const s = document.createElement('script');
+        s.src = 'https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js';
+        s.onload = () => resolve(window.Tesseract);
+        s.onerror = () => {
+          tesseractScriptPromise = null;
+          reject(new Error('OCR 라이브러리(Tesseract.js)를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.'));
+        };
+        document.head.appendChild(s);
+      });
+      return tesseractScriptPromise;
+    }
+
+    async function getOcrWorker() {
+      if (ocrWorkerInstance) return ocrWorkerInstance;
+      const T = await loadTesseractScript();
+      ocrWorkerInstance = await T.createWorker('kor+eng', 1, {
+        logger: (m) => {
+          if (typeof ocrProgressCallback === 'function') ocrProgressCallback(m);
+        }
+      });
+      return ocrWorkerInstance;
+    }
+
+    function loadImageElementFromFile(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const img = new Image();
+          img.onload = () => resolve(img);
+          img.onerror = () => reject(new Error('이미지를 읽을 수 없습니다.'));
+          img.src = reader.result;
+        };
+        reader.onerror = () => reject(new Error('파일을 읽을 수 없습니다.'));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function detectPhotoRegionsFromCanvas(canvas) {
+      const W = canvas.width;
+      const H = canvas.height;
+      if (W < 100 || H < 100) return { boxes: [], bg: [255, 255, 255] };
+
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      const data = ctx.getImageData(0, 0, W, H).data;
+
+      // Estimate background color from border pixels (adapts to white, light gray, or dark mode)
+      const rs = [], gs = [], bs = [];
+      const strideX = Math.max(1, Math.floor(W / 60));
+      const strideY = Math.max(1, Math.floor(H / 60));
+      const samplePx = (x, y) => {
+        const idx = (y * W + x) * 4;
+        rs.push(data[idx]); gs.push(data[idx + 1]); bs.push(data[idx + 2]);
+      };
+      for (let x = 0; x < W; x += strideX) { samplePx(x, 0); samplePx(x, H - 1); }
+      for (let y = 0; y < H; y += strideY) { samplePx(0, y); samplePx(W - 1, y); }
+      rs.sort((a, b) => a - b);
+      gs.sort((a, b) => a - b);
+      bs.sort((a, b) => a - b);
+      const mid = Math.floor(rs.length / 2);
+      const bg = [rs[mid] ?? 255, gs[mid] ?? 255, bs[mid] ?? 255];
+
+      // Full-resolution non-background mask
+      const nonBg = new Uint8Array(W * H);
+      for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+        const dr = Math.abs(data[i] - bg[0]);
+        const dg = Math.abs(data[i + 1] - bg[1]);
+        const db = Math.abs(data[i + 2] - bg[2]);
+        if (dr > 28 || dg > 28 || db > 28) nonBg[p] = 1;
+      }
+
+      // Compute block fill density on a coarse grid (about 70 cells on short edge)
+      const cell = Math.max(6, Math.round(Math.min(W, H) / 70));
+      const gw = Math.floor(W / cell);
+      const gh = Math.floor(H / cell);
+      if (gw < 5 || gh < 5) return { boxes: [], bg };
+
+      const dense = new Uint8Array(gw * gh);
+      const cellArea = cell * cell;
+      for (let gy = 0; gy < gh; gy++) {
+        for (let gx = 0; gx < gw; gx++) {
+          let cnt = 0;
+          const yStart = gy * cell;
+          const xStart = gx * cell;
+          for (let dy = 0; dy < cell; dy++) {
+            const rowOff = (yStart + dy) * W + xStart;
+            for (let dx = 0; dx < cell; dx++) {
+              cnt += nonBg[rowOff + dx];
+            }
+          }
+          if (cnt / cellArea > 0.70) dense[gy * gw + gx] = 1;
+        }
+      }
+
+      // 3x3 morphological closing (dilate then erode) to bridge bright reflections inside photos
+      const dil = new Uint8Array(gw * gh);
+      for (let gy = 0; gy < gh; gy++) {
+        for (let gx = 0; gx < gw; gx++) {
+          let any = 0;
+          for (let ky = -1; ky <= 1 && !any; ky++) {
+            const ny = gy + ky;
+            if (ny < 0 || ny >= gh) continue;
+            for (let kx = -1; kx <= 1; kx++) {
+              const nx = gx + kx;
+              if (nx >= 0 && nx < gw && dense[ny * gw + nx]) { any = 1; break; }
+            }
+          }
+          dil[gy * gw + gx] = any;
+        }
+      }
+      const closed = new Uint8Array(gw * gh);
+      for (let gy = 0; gy < gh; gy++) {
+        for (let gx = 0; gx < gw; gx++) {
+          let all = 1;
+          for (let ky = -1; ky <= 1 && all; ky++) {
+            const ny = gy + ky;
+            if (ny < 0 || ny >= gh) { all = 0; break; }
+            for (let kx = -1; kx <= 1; kx++) {
+              const nx = gx + kx;
+              if (nx < 0 || nx >= gw || !dil[ny * gw + nx]) { all = 0; break; }
+            }
+          }
+          closed[gy * gw + gx] = all;
+        }
+      }
+
+      // Connected component labeling (BFS)
+      const visited = new Uint8Array(gw * gh);
+      const boxes = [];
+      const queue = [];
+
+      for (let gy = 0; gy < gh; gy++) {
+        for (let gx = 0; gx < gw; gx++) {
+          const startIdx = gy * gw + gx;
+          if (!closed[startIdx] || visited[startIdx]) continue;
+
+          visited[startIdx] = 1;
+          queue.length = 0;
+          queue.push(startIdx);
+          let minX = gx, maxX = gx, minY = gy, maxY = gy;
+
+          for (let q = 0; q < queue.length; q++) {
+            const cur = queue[q];
+            const cy = Math.floor(cur / gw);
+            const cx = cur - cy * gw;
+            if (cx < minX) minX = cx;
+            if (cx > maxX) maxX = cx;
+            if (cy < minY) minY = cy;
+            if (cy > maxY) maxY = cy;
+
+            const nbrs = [
+              cx > 0 ? cur - 1 : -1,
+              cx + 1 < gw ? cur + 1 : -1,
+              cy > 0 ? cur - gw : -1,
+              cy + 1 < gh ? cur + gw : -1
+            ];
+            for (const nb of nbrs) {
+              if (nb >= 0 && closed[nb] && !visited[nb]) {
+                visited[nb] = 1;
+                queue.push(nb);
+              }
+            }
+          }
+
+          // Refine box tightly at full pixel resolution
+          const ox0 = Math.max(0, minX * cell - cell);
+          const oy0 = Math.max(0, minY * cell - cell);
+          const ox1 = Math.min(W, (maxX + 1) * cell + cell);
+          const oy1 = Math.min(H, (maxY + 1) * cell + cell);
+          const subW = ox1 - ox0;
+          const subH = oy1 - oy0;
+          if (subW < 50 || subH < 50) continue;
+
+          let fy0 = -1, fy1 = -1;
+          for (let y = oy0; y < oy1; y++) {
+            let rowCnt = 0;
+            const rowOff = y * W;
+            for (let x = ox0; x < ox1; x++) rowCnt += nonBg[rowOff + x];
+            if (rowCnt / subW > 0.35) {
+              if (fy0 === -1) fy0 = y;
+              fy1 = y + 1;
+            }
+          }
+          if (fy0 === -1) continue;
+
+          let fx0 = -1, fx1 = -1;
+          const refH = fy1 - fy0;
+          for (let x = ox0; x < ox1; x++) {
+            let colCnt = 0;
+            for (let y = fy0; y < fy1; y++) colCnt += nonBg[y * W + x];
+            if (colCnt / refH > 0.35) {
+              if (fx0 === -1) fx0 = x;
+              fx1 = x + 1;
+            }
+          }
+          if (fx0 === -1) continue;
+
+          const fw = fx1 - fx0;
+          const fh = fy1 - fy0;
+          const areaRatio = (fw * fh) / (W * H);
+          const aspect = fw / Math.max(1, fh);
+
+          // Verify true continuous photo vs text block (photos have high fill and few blank horizontal rows)
+          let totalInk = 0;
+          let blankRows = 0;
+          for (let y = fy0; y < fy1; y++) {
+            let rInk = 0;
+            const rowOff = y * W;
+            for (let x = fx0; x < fx1; x++) rInk += nonBg[rowOff + x];
+            totalInk += rInk;
+            if (rInk / fw < 0.08) blankRows++;
+          }
+          const fullFill = totalInk / Math.max(1, fw * fh);
+          const blankRowRatio = blankRows / Math.max(1, fh);
+
+          if (
+            fw >= Math.max(75, W * 0.14) &&
+            fh >= Math.max(65, H * 0.08) &&
+            areaRatio < 0.90 &&
+            aspect < 6.5 &&
+            aspect > 0.15 &&
+            fullFill >= 0.62 &&
+            blankRowRatio < 0.18
+          ) {
+            boxes.push({ x0: fx0, y0: fy0, x1: fx1, y1: fy1 });
+          }
+        }
+      }
+
+      boxes.sort((a, b) => (Math.abs(a.y0 - b.y0) > 40 ? a.y0 - b.y0 : a.x0 - b.x0));
+      return { boxes, bg };
+    }
+
+    function cropBoxFromCanvas(canvas, box) {
+      const w = Math.max(1, box.x1 - box.x0);
+      const h = Math.max(1, box.y1 - box.y0);
+      const out = document.createElement('canvas');
+      out.width = w;
+      out.height = h;
+      out.getContext('2d').drawImage(canvas, box.x0, box.y0, w, h, 0, 0, w, h);
+      return out.toDataURL('image/jpeg', 0.88);
+    }
+
+    function measureColoredInkRatio(origData, W, H, bg, bbox) {
+      const x0 = Math.max(0, Math.floor(bbox.x0));
+      const y0 = Math.max(0, Math.floor(bbox.y0));
+      const x1 = Math.min(W, Math.ceil(bbox.x1));
+      const y1 = Math.min(H, Math.ceil(bbox.y1));
+      let ink = 0;
+      let colored = 0;
+      for (let y = y0; y < y1; y++) {
+        const rowOff = y * W;
+        for (let x = x0; x < x1; x++) {
+          const i = (rowOff + x) * 4;
+          const r = origData[i], g = origData[i + 1], b = origData[i + 2];
+          const dr = Math.abs(r - bg[0]);
+          const dg = Math.abs(g - bg[1]);
+          const db = Math.abs(b - bg[2]);
+          if (dr > 32 || dg > 32 || db > 32) {
+            ink++;
+            const sat = Math.max(r, g, b) - Math.min(r, g, b);
+            if (sat > 42) colored++;
+          }
+        }
+      }
+      return ink >= 15 ? colored / ink : 0;
+    }
+
+    function buildLinesAndDetectColoredAnswer(ocrData, origCanvas, ocrScale, bg, detectColor) {
+      const rawLines = (ocrData && Array.isArray(ocrData.lines) ? ocrData.lines : [])
+        .map(l => ({
+          text: String(l.text || '').replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim(),
+          bbox: l.bbox ? {
+            x0: l.bbox.x0 / ocrScale,
+            y0: l.bbox.y0 / ocrScale,
+            x1: l.bbox.x1 / ocrScale,
+            y1: l.bbox.y1 / ocrScale
+          } : null
+        }))
+        .filter(l => l.text.length > 0);
+
+      if (!rawLines.length) {
+        const fallbackText = String(ocrData?.text || '').trim();
+        return { text: fallbackText, coloredChoiceIndex: -1 };
+      }
+
+      // Separate standalone left-margin choice markers (e.g., "1)", "2)", "①") from body text lines
+      // Handles medical exam layouts where choice numbers sit vertically centered in a narrow left column
+      const markers = [];
+      const bodyLines = [];
+      const W = origCanvas.width;
+      const H = origCanvas.height;
+
+      for (const l of rawLines) {
+        // Skip small top-right author watermark like "출제자 : ..."
+        if (l.bbox && l.bbox.y0 < H * 0.08 && l.bbox.x0 > W * 0.65 && /출제자/.test(l.text)) {
+          continue;
+        }
+        const mOnly = l.text.match(/^([①②③④⑤]|[1-5]\s*[.)]|[lI]\))$/);
+        if (mOnly && l.bbox && l.bbox.x0 < W * 0.22) {
+          let norm = l.text.replace(/\s+/g, '');
+          if (norm === 'l)' || norm === 'I)') norm = '1)';
+          markers.push({ text: norm, bbox: l.bbox, midY: (l.bbox.y0 + l.bbox.y1) / 2 });
+        } else {
+          bodyLines.push(l);
+        }
+      }
+
+      // Sort body lines top-to-bottom (same row left-to-right)
+      bodyLines.sort((a, b) => {
+        if (!a.bbox || !b.bbox) return 0;
+        const ay = (a.bbox.y0 + a.bbox.y1) / 2;
+        const by = (b.bbox.y0 + b.bbox.y1) / 2;
+        const avgH = ((a.bbox.y1 - a.bbox.y0) + (b.bbox.y1 - b.bbox.y0)) / 2 || 16;
+        return Math.abs(ay - by) <= avgH * 0.5 ? a.bbox.x0 - b.bbox.x0 : ay - by;
+      });
+
+      // Merge fragments that sit on the same horizontal row
+      const mergedRows = [];
+      for (const l of bodyLines) {
+        const prev = mergedRows.length ? mergedRows[mergedRows.length - 1] : null;
+        if (prev && prev.bbox && l.bbox) {
+          const prevMid = (prev.bbox.y0 + prev.bbox.y1) / 2;
+          const curMid = (l.bbox.y0 + l.bbox.y1) / 2;
+          const rowH = Math.max(prev.bbox.y1 - prev.bbox.y0, l.bbox.y1 - l.bbox.y0, 12);
+          if (Math.abs(prevMid - curMid) <= rowH * 0.5 && l.bbox.x0 >= prev.bbox.x1 - 8) {
+            prev.text = (prev.text + ' ' + l.text).replace(/\s+/g, ' ').trim();
+            prev.bbox = {
+              x0: Math.min(prev.bbox.x0, l.bbox.x0),
+              y0: Math.min(prev.bbox.y0, l.bbox.y0),
+              x1: Math.max(prev.bbox.x1, l.bbox.x1),
+              y1: Math.max(prev.bbox.y1, l.bbox.y1)
+            };
+            continue;
+          }
+        }
+        mergedRows.push({ text: l.text, bbox: l.bbox ? { ...l.bbox } : null });
+      }
+
+      // Attach standalone left-margin choice markers onto their corresponding choice's first line
+      if (markers.length >= 2 && mergedRows.length > 0) {
+        markers.sort((a, b) => a.midY - b.midY);
+        const usedRowIdx = new Set();
+
+        for (let mi = 0; mi < markers.length; mi++) {
+          const mk = markers[mi];
+          const prevMid = mi > 0 ? markers[mi - 1].midY : mk.midY - 60;
+          const nextMid = mi + 1 < markers.length ? markers[mi + 1].midY : H + 60;
+          const bandTop = (prevMid + mk.midY) / 2;
+          const bandBot = (mk.midY + nextMid) / 2;
+
+          let bestIdx = -1;
+          for (let ri = 0; ri < mergedRows.length; ri++) {
+            if (usedRowIdx.has(ri) || !mergedRows[ri].bbox) continue;
+            const rMid = (mergedRows[ri].bbox.y0 + mergedRows[ri].bbox.y1) / 2;
+            if (rMid >= bandTop && rMid <= bandBot) {
+              bestIdx = ri;
+              break; // First (topmost) line belonging to this choice!
+            }
+          }
+
+          if (bestIdx === -1) {
+            // Fallback: closest unused row by Y
+            let bestDist = Infinity;
+            for (let ri = 0; ri < mergedRows.length; ri++) {
+              if (usedRowIdx.has(ri) || !mergedRows[ri].bbox) continue;
+              const rMid = (mergedRows[ri].bbox.y0 + mergedRows[ri].bbox.y1) / 2;
+              const d = Math.abs(rMid - mk.midY);
+              if (d < bestDist) { bestDist = d; bestIdx = ri; }
+            }
+          }
+
+          if (bestIdx >= 0) {
+            usedRowIdx.add(bestIdx);
+            if (!/^(?:[①②③④⑤]|[1-5]\s*[.)])/.test(mergedRows[bestIdx].text)) {
+              mergedRows[bestIdx].text = `${mk.text} ${mergedRows[bestIdx].text}`;
+            }
+          }
+        }
+      }
+
+      // Compute color ink ratio per row to detect blue/red highlighted answer choice
+      let coloredChoiceIndex = -1;
+      if (detectColor) {
+        const origData = origCanvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, W, H).data;
+        const rowColors = mergedRows.map(r => (r.bbox ? measureColoredInkRatio(origData, W, H, bg, r.bbox) : 0));
+
+        // Map rows to choices 0..4
+        const choiceColorBuckets = [];
+        let curChoice = -1;
+        let expected = 1;
+        for (let i = 0; i < mergedRows.length; i++) {
+          const t = mergedRows[i].text;
+          const mCirc = t.match(/^([①②③④⑤])/);
+          const mNum = t.match(/^([1-5])\s*[.)]/);
+          if (mCirc) {
+            curChoice = CIRCLED_NUMS.indexOf(mCirc[1]);
+            if (!choiceColorBuckets[curChoice]) choiceColorBuckets[curChoice] = [];
+            choiceColorBuckets[curChoice].push(rowColors[i]);
+          } else if (mNum) {
+            const num = parseInt(mNum[1], 10);
+            if (num === expected || (curChoice >= 0 && num <= 5)) {
+              curChoice = num - 1;
+              expected = num + 1;
+              if (!choiceColorBuckets[curChoice]) choiceColorBuckets[curChoice] = [];
+              choiceColorBuckets[curChoice].push(rowColors[i]);
+            }
+          } else if (curChoice >= 0) {
+            if (/^(<|참고문헌|해설|정답)/.test(t)) {
+              curChoice = -1;
+            } else {
+              if (!choiceColorBuckets[curChoice]) choiceColorBuckets[curChoice] = [];
+              choiceColorBuckets[curChoice].push(rowColors[i]);
+            }
+          }
+        }
+
+        if (choiceColorBuckets.length >= 2) {
+          const avgs = choiceColorBuckets.map(arr => (arr && arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0));
+          const sorted = [...avgs].sort((a, b) => a - b);
+          const median = sorted[Math.floor(sorted.length / 2)] || 0;
+          const highlighted = avgs
+            .map((v, idx) => ({ v, idx }))
+            .filter(item => item.v >= 0.28 && item.v - median >= 0.22);
+
+          if (highlighted.length === 1) {
+            coloredChoiceIndex = highlighted[0].idx;
+          }
+        }
+      }
+
+      return {
+        text: mergedRows.map(r => r.text).join('\n'),
+        coloredChoiceIndex
+      };
+    }
+
+    async function handleQuestionImageFiles(files) {
+      const allArr = Array.from(files || []);
+      const pdfFiles = allArr.filter(f => f.name && f.name.toLowerCase().endsWith('.pdf'));
+      const imgFiles = allArr.filter(f => (f.type && f.type.startsWith('image/')) || /\.(png|jpe?g|webp|bmp)$/i.test(f.name || ''));
+
+      if (!imgFiles.length && pdfFiles.length) {
+        switchImportSubtab('pdf');
+        handlePdfFiles(pdfFiles);
+        return;
+      }
+      if (!imgFiles.length) {
+        showToast('이미지 파일(JPG, PNG, WEBP)을 선택해 주세요.', 'error');
+        return;
+      }
+
+      const autoCrop = document.getElementById('optImgAutoCrop').checked;
+      const runOcr = document.getElementById('optImgRunOcr').checked;
+      const detectColor = document.getElementById('optImgDetectColor').checked;
+      const deckName = document.getElementById('imgqDeckName').value.trim() || '사진 문제 덱';
+
+      const pWrap = document.getElementById('imgqProgressWrap');
+      const pBar = document.getElementById('imgqProgressBar');
+      const pText = document.getElementById('imgqProgressText');
+      const pPct = document.getElementById('imgqProgressPct');
+      pWrap.style.display = 'block';
+      pBar.style.width = '5%';
+      pPct.textContent = '5%';
+
+      try {
+        let worker = null;
+        if (runOcr) {
+          pText.textContent = ocrWorkerInstance
+            ? 'OCR 엔진 준비 완료...'
+            : '브라우저 OCR(한글+영어) 모델 불러오는 중... (최초 1회 약 5-15초 소요)';
+          ocrProgressCallback = (m) => {
+            if (m && m.status && typeof m.progress === 'number') {
+              const labelMap = {
+                'loading tesseract core': 'OCR 코어 불러오는 중',
+                'initializing tesseract': 'OCR 초기화 중',
+                'loading language traineddata': '한글+영어 언어팩 다운로드 중',
+                'initializing api': 'OCR 엔진 준비 중'
+              };
+              if (labelMap[m.status]) {
+                const pct = Math.max(5, Math.min(95, Math.round(m.progress * 100)));
+                pText.textContent = `${labelMap[m.status]}...`;
+                pBar.style.width = `${pct}%`;
+                pPct.textContent = `${pct}%`;
+              }
+            }
+          };
+          worker = await getOcrWorker();
+        }
+
+        let addedCount = 0;
+
+        for (let i = 0; i < imgFiles.length; i++) {
+          const file = imgFiles[i];
+          const fname = file.name || `캡처 이미지 ${i + 1}`;
+          const basePct = Math.round((i / imgFiles.length) * 100);
+          pText.textContent = `[${fname}] (${i + 1} / ${imgFiles.length}) 임상 사진 영역 분석 중...`;
+          pBar.style.width = `${Math.max(8, basePct)}%`;
+          pPct.textContent = `${Math.max(8, basePct)}%`;
+
+          const imgEl = await loadImageElementFromFile(file);
+
+          // Draw onto working canvas (cap at 1800px max side for fast, crisp OCR)
+          const maxWork = 1800;
+          let cw = imgEl.naturalWidth || imgEl.width;
+          let ch = imgEl.naturalHeight || imgEl.height;
+          if (cw > maxWork || ch > maxWork) {
+            if (cw >= ch) { ch = Math.round((ch * maxWork) / cw); cw = maxWork; }
+            else { cw = Math.round((cw * maxWork) / ch); ch = maxWork; }
+          }
+          const workCanvas = document.createElement('canvas');
+          workCanvas.width = cw;
+          workCanvas.height = ch;
+          const wctx = workCanvas.getContext('2d', { willReadFrequently: true });
+          wctx.fillStyle = '#ffffff';
+          wctx.fillRect(0, 0, cw, ch);
+          wctx.drawImage(imgEl, 0, 0, cw, ch);
+
+          const fullPageDataUrl = await compressImageDataUrl(workCanvas.toDataURL('image/jpeg', 0.88), 1350, 0.84);
+
+          // Step 1: Detect embedded clinical photo boxes
+          let photoBoxes = [];
+          let bg = [255, 255, 255];
+          const extractedImages = [];
+
+          if (autoCrop) {
+            const det = detectPhotoRegionsFromCanvas(workCanvas);
+            photoBoxes = det.boxes;
+            bg = det.bg;
+            for (const box of photoBoxes) {
+              extractedImages.push(cropBoxFromCanvas(workCanvas, box));
+            }
+          }
+
+          // Step 2: Run OCR on a masked canvas (paint detected photo boxes with bg color so OCR focuses purely on text)
+          let stem = '';
+          let choices = [];
+          let answer = '';
+          let answerChoiceIndex = -1;
+          let colorDetected = false;
+
+          if (runOcr && worker) {
+            const ocrScale = cw < 950 ? Math.min(2.0, 1100 / cw) : 1.0;
+            const ocrCanvas = document.createElement('canvas');
+            ocrCanvas.width = Math.round(cw * ocrScale);
+            ocrCanvas.height = Math.round(ch * ocrScale);
+            const octx = ocrCanvas.getContext('2d');
+            octx.imageSmoothingEnabled = true;
+            octx.imageSmoothingQuality = 'high';
+            octx.drawImage(workCanvas, 0, 0, ocrCanvas.width, ocrCanvas.height);
+
+            // Mask out photo regions so Tesseract doesn't hallucinate text inside clinical photos
+            if (photoBoxes.length > 0) {
+              octx.fillStyle = `rgb(${bg[0]}, ${bg[1]}, ${bg[2]})`;
+              for (const b of photoBoxes) {
+                octx.fillRect(
+                  Math.max(0, Math.floor(b.x0 * ocrScale) - 3),
+                  Math.max(0, Math.floor(b.y0 * ocrScale) - 3),
+                  Math.ceil((b.x1 - b.x0) * ocrScale) + 6,
+                  Math.ceil((b.y1 - b.y0) * ocrScale) + 6
+                );
+              }
+            }
+
+            ocrProgressCallback = (m) => {
+              if (m && m.status === 'recognizing text' && typeof m.progress === 'number') {
+                const overall = Math.round(((i + m.progress) / imgFiles.length) * 100);
+                pText.textContent = `[${fname}] (${i + 1} / ${imgFiles.length}) 글자 인식(OCR) 중...`;
+                pBar.style.width = `${overall}%`;
+                pPct.textContent = `${overall}%`;
+              }
+            };
+
+            const res = await worker.recognize(ocrCanvas);
+            const built = buildLinesAndDetectColoredAnswer(res.data, workCanvas, ocrScale, bg, detectColor);
+            const parsed = parseQuestionText(built.text);
+
+            stem = parsed.stem;
+            choices = parsed.choices;
+            answer = parsed.detectedDisease || '';
+
+            if (built.coloredChoiceIndex >= 0 && built.coloredChoiceIndex < choices.length) {
+              answerChoiceIndex = built.coloredChoiceIndex;
+              answer = choices[built.coloredChoiceIndex];
+              colorDetected = true;
+            }
+          }
+
+          // If no embedded photo was found and OCR wasn't run (or found almost no text), attach full image directly
+          if (extractedImages.length === 0 && (!runOcr || (stem.length < 15 && choices.length === 0))) {
+            extractedImages.push(fullPageDataUrl);
+          }
+
+          imgqPreviewCards.push({
+            _include: true,
+            _filename: fname,
+            _ocrDone: runOcr,
+            _autoCropped: photoBoxes.length > 0,
+            _colorDetected: colorDetected,
+            deck: deckName,
+            stem,
+            choices,
+            answer,
+            answerChoiceIndex,
+            explanation: '',
+            images: extractedImages,
+            pageImage: fullPageDataUrl,
+            sourcePage: null
+          });
+          addedCount++;
+        }
+
+        pBar.style.width = '100%';
+        pPct.textContent = '100%';
+        renderImgqPreview();
+        showToast(`사진 문제 ${addedCount}장이 자동 분류되었습니다.`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('이미지 분석 오류: ' + err.message, 'error');
+      } finally {
+        ocrProgressCallback = null;
+        setTimeout(() => { pWrap.style.display = 'none'; }, 500);
+      }
+    }
+
+    function renderImgqPreview() {
+      const area = document.getElementById('imgqPreviewArea');
+      const list = document.getElementById('imgqPreviewList');
+      document.getElementById('imgqPreviewCount').textContent = imgqPreviewCards.filter(c => c._include).length;
+
+      if (!imgqPreviewCards.length) {
+        area.style.display = 'none';
+        return;
+      }
+      area.style.display = 'block';
+
+      list.innerHTML = imgqPreviewCards
+        .map((c, idx) => {
+          const thumb = c.images[0] || c.pageImage;
+          const imgLabel = c._autoCropped
+            ? `자동 추출 ${c.images.length}장`
+            : (c.images.length ? `사진 ${c.images.length}장` : '원본 이미지');
+
+          const chips = (c.choices || [])
+            .map((ch, ci) => {
+              const isSel = c.answerChoiceIndex === ci || (c.answer && c.answer === ch);
+              return `<button type="button" class="choice-chip ${isSel ? 'selected' : ''}" data-imgq-pidx="${idx}" data-imgq-cidx="${ci}">${ci + 1}. ${escapeHtml(ch)}</button>`;
+            })
+            .join('');
+
+          return `
+            <div class="item-row" style="opacity: ${c._include ? 1 : 0.45};">
+              <div>
+                <div class="item-thumb-box" ${thumb ? `data-imgq-zoom="${idx}"` : ''} style="cursor: ${thumb ? 'zoom-in' : 'default'};">
+                  ${thumb ? `<img src="${thumb}" alt="미리보기" />` : `<span style="font-size:0.8rem;color:var(--text-muted);">이미지 없음</span>`}
+                  <span class="item-thumb-badge">${imgLabel}</span>
+                </div>
+                <div class="row mt-1" style="gap: 6px;">
+                  ${c.pageImage ? `<button type="button" class="btn btn-sm" data-imgq-crop="${idx}" style="flex: 1;">✂️ 사진 자르기</button>` : ''}
+                  ${c.pageImage ? `<button type="button" class="btn btn-ghost btn-sm" data-imgq-orig="${idx}" title="원본 전체 보기">🔍</button>` : ''}
+                </div>
+              </div>
+
+              <div>
+                <div class="row-between mb-1">
+                  <div class="row">
+                    <label class="checkbox-label">
+                      <input type="checkbox" data-imgq-toggle="${idx}" ${c._include ? 'checked' : ''} />
+                      <strong>${escapeHtml(c._filename || '이미지')}</strong>
+                    </label>
+                    <span class="pill ${c._autoCropped ? 'pill-blue' : 'pill-amber'}">${c._autoCropped ? '임상 사진 자동 추출' : '사진 수동 자르기 가능'}</span>
+                    ${c._ocrDone ? `<span class="pill pill-green">OCR 인식됨</span>` : ''}
+                    ${c._colorDetected ? `<span class="pill pill-green">색상 정답 자동 감지</span>` : ''}
+                  </div>
+                  <button type="button" class="btn btn-ghost btn-sm" data-imgq-del="${idx}">제거</button>
+                </div>
+
+                <textarea class="textarea mb-1" style="min-height: 68px; padding: 8px 11px; font-size: 0.86rem;"
+                  data-imgq-stem="${idx}"
+                  placeholder="인식된 발문 (오타가 있으면 바로 수정하세요)">${escapeHtml(c.stem)}</textarea>
+
+                <div class="row" style="gap: 8px;">
+                  <input type="text" class="input" style="flex: 1; padding: 7px 11px; font-size: 0.88rem; font-weight: 700;"
+                    data-imgq-answer="${idx}"
+                    value="${escapeHtml(c.answer)}"
+                    placeholder="병명 / 정답 입력 (또는 아래 선지 클릭)" />
+                </div>
+
+                ${chips ? `<div class="chip-wrap">${chips}</div>` : ''}
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+    }
+
+    function switchImportSubtab(tabName) {
+      document.querySelectorAll('.subtab-btn').forEach(b => {
+        b.classList.toggle('active', b.dataset.importTab === tabName);
+      });
+      document.getElementById('import-tab-pdf').style.display = tabName === 'pdf' ? 'block' : 'none';
+      document.getElementById('import-tab-imgq').style.display = tabName === 'imgq' ? 'block' : 'none';
+      document.getElementById('import-tab-paste').style.display = tabName === 'paste' ? 'block' : 'none';
+    }
+
+    /* ============================================================
        7. NAVIGATION & STATS & DECK REFRESH
     ============================================================ */
     function getDecks() {
@@ -2204,6 +2999,8 @@
       isRevealed = false;
       selectedMcqIdx = null;
       renderStudyStage();
+      window.scrollTo(0, 0);
+      requestAnimationFrame(() => window.scrollTo(0, 0));
     }
 
     function renderStudyStage() {
@@ -3395,13 +4192,106 @@
 
       // Import Subtabs
       document.querySelectorAll('.subtab-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-          document.querySelectorAll('.subtab-btn').forEach(b => b.classList.remove('active'));
-          btn.classList.add('active');
-          const t = btn.dataset.importTab;
-          document.getElementById('import-tab-pdf').style.display = t === 'pdf' ? 'block' : 'none';
-          document.getElementById('import-tab-paste').style.display = t === 'paste' ? 'block' : 'none';
-        });
+        btn.addEventListener('click', () => switchImportSubtab(btn.dataset.importTab));
+      });
+
+      // Image Question Dropzone & Preview Actions
+      const imgqDrop = document.getElementById('imgqDropzone');
+      const imgqInput = document.getElementById('imgqFileInput');
+      imgqDrop.addEventListener('click', () => imgqInput.click());
+      imgqDrop.addEventListener('dragover', (e) => { e.preventDefault(); imgqDrop.classList.add('dragover'); });
+      imgqDrop.addEventListener('dragleave', () => imgqDrop.classList.remove('dragover'));
+      imgqDrop.addEventListener('drop', (e) => {
+        e.preventDefault();
+        imgqDrop.classList.remove('dragover');
+        handleQuestionImageFiles(e.dataTransfer.files);
+      });
+      imgqInput.addEventListener('change', (e) => {
+        handleQuestionImageFiles(e.target.files);
+        e.target.value = '';
+      });
+
+      document.getElementById('imgqPreviewList').addEventListener('click', (e) => {
+        const chip = e.target.closest('[data-imgq-pidx]');
+        if (chip) {
+          const pi = parseInt(chip.dataset.imgqPidx, 10);
+          const ci = parseInt(chip.dataset.imgqCidx, 10);
+          imgqPreviewCards[pi].answer = imgqPreviewCards[pi].choices[ci];
+          imgqPreviewCards[pi].answerChoiceIndex = ci;
+          renderImgqPreview();
+          return;
+        }
+        const cropBtn = e.target.closest('[data-imgq-crop]');
+        if (cropBtn) {
+          const pi = parseInt(cropBtn.dataset.imgqCrop, 10);
+          openCropper(imgqPreviewCards[pi].pageImage, (croppedUrl) => {
+            imgqPreviewCards[pi].images = [croppedUrl];
+            imgqPreviewCards[pi]._autoCropped = true;
+            renderImgqPreview();
+            showToast('임상 사진 영역이 업데이트되었습니다.', 'success');
+          });
+          return;
+        }
+        const zoomBox = e.target.closest('[data-imgq-zoom]');
+        if (zoomBox) {
+          const pi = parseInt(zoomBox.dataset.imgqZoom, 10);
+          const src = imgqPreviewCards[pi]?.images?.[0] || imgqPreviewCards[pi]?.pageImage;
+          if (src) openLightbox(src);
+          return;
+        }
+        const origBtn = e.target.closest('[data-imgq-orig]');
+        if (origBtn) {
+          const pi = parseInt(origBtn.dataset.imgqOrig, 10);
+          if (imgqPreviewCards[pi]?.pageImage) openLightbox(imgqPreviewCards[pi].pageImage);
+          return;
+        }
+        const delBtn = e.target.closest('[data-imgq-del]');
+        if (delBtn) {
+          const pi = parseInt(delBtn.dataset.imgqDel, 10);
+          imgqPreviewCards.splice(pi, 1);
+          renderImgqPreview();
+        }
+      });
+
+      document.getElementById('imgqPreviewList').addEventListener('change', (e) => {
+        if (e.target.dataset.imgqToggle !== undefined) {
+          const pi = parseInt(e.target.dataset.imgqToggle, 10);
+          imgqPreviewCards[pi]._include = e.target.checked;
+          renderImgqPreview();
+        }
+      });
+
+      document.getElementById('imgqPreviewList').addEventListener('input', (e) => {
+        if (e.target.dataset.imgqAnswer !== undefined) {
+          const pi = parseInt(e.target.dataset.imgqAnswer, 10);
+          imgqPreviewCards[pi].answer = e.target.value;
+        } else if (e.target.dataset.imgqStem !== undefined) {
+          const pi = parseInt(e.target.dataset.imgqStem, 10);
+          imgqPreviewCards[pi].stem = e.target.value;
+        }
+      });
+
+      document.getElementById('btnCancelImgqPreview').addEventListener('click', () => {
+        imgqPreviewCards = [];
+        renderImgqPreview();
+      });
+
+      document.getElementById('btnSaveImgqParsed').addEventListener('click', async () => {
+        const deckInput = document.getElementById('imgqDeckName').value.trim();
+        const toSave = imgqPreviewCards
+          .filter(c => c._include)
+          .map(c => createEmptyCard({ ...c, deck: deckInput || c.deck || '사진 문제 덱' }));
+        if (!toSave.length) {
+          showToast('저장할 카드를 1개 이상 선택해 주세요.', 'error');
+          return;
+        }
+        allCards = [...toSave, ...allCards];
+        await dbPutManyCards(toSave);
+        imgqPreviewCards = [];
+        renderImgqPreview();
+        refreshAllUI();
+        showToast(`${toSave.length}장의 사진 문제 카드가 저장되었습니다.`, 'success');
+        switchView('study');
       });
 
       // PDF Dropzone
@@ -3529,15 +4419,18 @@
         if (!imgFiles.length) return;
 
         const editOpen = document.getElementById('editModal').classList.contains('open');
-        const pasteTabVisible =
-          document.getElementById('view-import').classList.contains('active') &&
-          document.getElementById('import-tab-paste').style.display !== 'none';
+        const importActive = document.getElementById('view-import').classList.contains('active');
+        const imgqTabVisible = importActive && document.getElementById('import-tab-imgq').style.display !== 'none';
+        const pasteTabVisible = importActive && document.getElementById('import-tab-paste').style.display !== 'none';
 
         if (editOpen) {
           e.preventDefault();
           for (const f of imgFiles) editImages.push(await fileToCompressedDataUrl(f));
           renderEditGallery();
           showToast('클립보드 사진이 편집 중인 카드에 추가되었습니다.', 'success');
+        } else if (imgqTabVisible) {
+          e.preventDefault();
+          handleQuestionImageFiles(imgFiles);
         } else if (pasteTabVisible) {
           e.preventDefault();
           for (const f of imgFiles) pasteImages.push(await fileToCompressedDataUrl(f));
