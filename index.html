@@ -980,30 +980,44 @@
         <div class="card-box">
           <div class="row-between mb-2">
             <div>
-              <h2 style="font-size: 1.15rem;">사진 문제 파일 업로드 (임상 사진 자동 분리 + 글자 OCR)</h2>
+              <h2 style="font-size: 1.15rem;">사진 문제 파일 업로드 (임상 사진 자동 분리 + 고정밀 OCR)</h2>
               <p style="font-size: 0.86rem; color: var(--text-muted); margin-top: 3px;">
-                사진과 발문·선지가 함께 들어 있는 문제 캡처/사진 파일(.jpg, .png)을 여러 장 올려도 임상 사진 영역과 텍스트를 자동 분리합니다. 이 탭에서 바로 <span class="kbd">Ctrl+V</span>로 캡처를 붙여넣을 수도 있습니다.
+                사진과 발문·선지가 함께 들어 있는 문제 캡처/사진 파일(.jpg, .png)을 올리면 임상 사진과 텍스트를 자동 분리합니다. 이 탭에서 바로 <span class="kbd">Ctrl+V</span>로 캡처를 붙여넣을 수도 있습니다.
               </p>
+            </div>
+            <div class="row">
+              <span class="pill" id="imgqGeminiBadge">Gemini API 미설정</span>
+              <button type="button" class="btn btn-sm" id="btnGoGeminiSetup">🔑 API 키 설정</button>
             </div>
           </div>
 
           <div class="grid-2 mb-2">
             <div>
-              <label class="label">저장할 덱 이름 (비워두면 '사진 문제 덱' 사용)</label>
-              <input type="text" id="imgqDeckName" class="input" list="deckSuggestions" placeholder="예: 안과 백내장·각막 기출" />
+              <div class="mb-2">
+                <label class="label">저장할 덱 이름 (비워두면 '사진 문제 덱' 사용)</label>
+                <input type="text" id="imgqDeckName" class="input" list="deckSuggestions" placeholder="예: 안과 백내장·각막 기출" />
+              </div>
+              <div>
+                <label class="label">텍스트 인식(OCR) 엔진 선택</label>
+                <select id="imgqOcrEngine" class="select">
+                  <option value="gemini">✨ Gemini Vision 고정밀 OCR (무료 API 키 - 강력 추천)</option>
+                  <option value="tesseract">💻 브라우저 기본 OCR (Tesseract - 키 불필요, 오타 많음)</option>
+                  <option value="none">🖼️ OCR 끄기 (임상 사진만 빠르게 등록)</option>
+                </select>
+              </div>
             </div>
-            <div style="display: flex; flex-direction: column; justify-content: flex-end; gap: 7px; padding-bottom: 2px;">
+            <div style="display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; padding-bottom: 4px;">
               <label class="checkbox-label">
                 <input type="checkbox" id="optImgAutoCrop" checked />
-                임상 사진 영역 자동 추출 (배경 분리)
+                임상 사진 영역 자동 추출 (배경 분리 + AI 위치 보정)
               </label>
               <label class="checkbox-label">
-                <input type="checkbox" id="optImgRunOcr" checked />
-                텍스트 자동 인식 (브라우저 OCR: 한글+영어, 최초 1회 모델 로딩)
+                <input type="checkbox" id="optImgAutoExplain" checked />
+                핵심 병명(한·영) 및 감별 해설 자동 채우기 (Gemini 사용 시)
               </label>
               <label class="checkbox-label">
                 <input type="checkbox" id="optImgDetectColor" checked />
-                색상 강조 선지 정답 자동 감지 (파란색·빨간색 표시)
+                색상·밑줄 표시된 정답 선지 자동 감지
               </label>
             </div>
           </div>
@@ -1032,7 +1046,7 @@
               <div>
                 <h3 style="font-size: 1.05rem;">이미지 자동 분류 미리보기 (<span id="imgqPreviewCount">0</span>개 카드)</h3>
                 <p style="font-size: 0.84rem; color: var(--text-muted); margin-top: 2px;">
-                  OCR 오타는 아래 칸에서 바로 고칠 수 있고, 사진 영역이 어긋나면 "사진 다시 자르기"로 원본에서 직접 지정할 수 있습니다.
+                  발문·병명·해설을 확인하고 필요하면 수정하세요. 사진 영역이 어긋나면 "사진 자르기"로 원본에서 직접 지정할 수 있습니다.
                 </p>
               </div>
               <div class="row">
@@ -1194,6 +1208,48 @@
 
         <div id="ghSyncMeta" style="margin-top: 12px; font-size: 0.82rem; color: var(--text-muted);">
           토큰은 외부 서버로 전송되지 않고 현재 기기 브라우저(localStorage)에만 저장됩니다.
+        </div>
+      </div>
+
+      <div class="card-box mt-3 mb-2" id="geminiApiCard">
+        <div class="row-between mb-2">
+          <div>
+            <h3 style="font-size: 1.08rem;">✨ Gemini Vision 고정밀 OCR 설정 (무료 API 키)</h3>
+            <p style="font-size: 0.85rem; color: var(--text-muted); margin-top: 3px;">
+              Google AI Studio(aistudio.google.com)에서 무료 API 키를 발급받아 입력하면, 문제 사진의 한글·영어 의학 텍스트와 파란색 정답 표시, 핵심 병명·해설을 오타 없이 자동 추출합니다.
+            </p>
+          </div>
+          <span class="pill" id="geminiStatusPill">미설정</span>
+        </div>
+
+        <div class="grid-2" style="gap: 12px;">
+          <div>
+            <label class="label">Gemini API Key (AIza...)</label>
+            <div class="row" style="gap: 8px; flex-wrap: nowrap;">
+              <input type="password" id="geminiApiKeyInput" class="input" placeholder="AIzaSy..." autocomplete="off" />
+              <button type="button" class="btn btn-sm" id="btnGeminiToggleKey" style="white-space: nowrap;">표시</button>
+            </div>
+          </div>
+          <div>
+            <label class="label">사용할 모델</label>
+            <select id="geminiModelSelect" class="select">
+              <option value="gemini-2.5-flash">gemini-2.5-flash (기본 추천 - 정확도·속도 균형)</option>
+              <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite (초고속 - 무료 한도 넉넉)</option>
+              <option value="gemini-2.0-flash">gemini-2.0-flash (구버전 호환)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="row-between mt-3">
+          <div class="row">
+            <button class="btn btn-primary" id="btnGeminiTestSave">🔗 API 키 테스트 &amp; 저장</button>
+            <button class="btn btn-sm" id="btnGoToImgqFromSettings">🖼️ 사진 문제 올리러 가기</button>
+          </div>
+          <button class="btn btn-ghost btn-sm" id="btnGeminiClear">키 지우기</button>
+        </div>
+
+        <div id="geminiMeta" style="margin-top: 12px; font-size: 0.82rem; color: var(--text-muted);">
+          API 키는 별도 서버를 거치지 않고 현재 기기 브라우저(localStorage)에만 저장되어 Google API와 직접 통신합니다.
         </div>
       </div>
 
@@ -2642,6 +2698,208 @@
       };
     }
 
+    /* ---- Gemini Vision API Config & Caller ---- */
+    const GEMINI_CFG_KEY = 'medsnap_gemini_cfg_v1';
+
+    function loadGeminiConfig() {
+      try {
+        const raw = localStorage.getItem(GEMINI_CFG_KEY);
+        if (!raw) return null;
+        return JSON.parse(raw);
+      } catch (_) {
+        return null;
+      }
+    }
+
+    function saveGeminiConfig(cfg) {
+      localStorage.setItem(GEMINI_CFG_KEY, JSON.stringify(cfg));
+    }
+
+    function renderGeminiUI() {
+      const cfg = loadGeminiConfig();
+      const statusPill = document.getElementById('geminiStatusPill');
+      const imgqBadge = document.getElementById('imgqGeminiBadge');
+      const engineSel = document.getElementById('imgqOcrEngine');
+      const meta = document.getElementById('geminiMeta');
+
+      if (cfg && cfg.apiKey) {
+        document.getElementById('geminiApiKeyInput').value = cfg.apiKey;
+        document.getElementById('geminiModelSelect').value = cfg.model || 'gemini-2.5-flash';
+        const mLabel = cfg.model || 'gemini-2.5-flash';
+        statusPill.className = 'pill pill-green';
+        statusPill.textContent = `✨ 연결됨 (${mLabel})`;
+        imgqBadge.className = 'pill pill-green';
+        imgqBadge.textContent = `✨ Gemini 연결됨 (${mLabel})`;
+        meta.textContent = `현재 모델: ${mLabel} · API 키가 이 기기 브라우저에 안전하게 저장되어 있습니다.`;
+        if (engineSel && !localStorage.getItem('medsnap_ocr_engine_manual')) {
+          engineSel.value = 'gemini';
+        }
+      } else {
+        statusPill.className = 'pill';
+        statusPill.textContent = '미설정';
+        imgqBadge.className = 'pill pill-amber';
+        imgqBadge.textContent = 'Gemini API 미설정';
+        meta.textContent = 'API 키는 별도 서버를 거치지 않고 현재 기기 브라우저(localStorage)에만 저장되어 Google API와 직접 통신합니다.';
+      }
+    }
+
+    function sleepMs(ms) {
+      return new Promise(resolve => setTimeout(resolve, ms));
+    }
+
+    function extractJsonObject(rawText) {
+      const cleaned = String(rawText || '')
+        .replace(/^\s*```(?:json)?\s*/i, '')
+        .replace(/\s*```\s*$/, '')
+        .trim();
+      try {
+        return JSON.parse(cleaned);
+      } catch (_) {
+        const first = cleaned.indexOf('{');
+        const last = cleaned.lastIndexOf('}');
+        if (first >= 0 && last > first) {
+          return JSON.parse(cleaned.slice(first, last + 1));
+        }
+        throw new Error('Gemini 응답에서 JSON을 해석할 수 없습니다.');
+      }
+    }
+
+    async function testAndSaveGeminiKey() {
+      const apiKey = document.getElementById('geminiApiKeyInput').value.trim();
+      const model = document.getElementById('geminiModelSelect').value || 'gemini-2.5-flash';
+      if (!apiKey) {
+        showToast('Gemini API 키를 입력해 주세요.', 'error');
+        return;
+      }
+
+      const btn = document.getElementById('btnGeminiTestSave');
+      btn.disabled = true;
+      btn.textContent = '⏳ 연결 확인 중...';
+
+      try {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            contents: [{ parts: [{ text: 'Reply with OK' }] }],
+            generationConfig: { maxOutputTokens: 8, temperature: 0 }
+          })
+        });
+
+        if (!res.ok) {
+          const errJson = await res.json().catch(() => ({}));
+          const msg = errJson?.error?.message || `HTTP ${res.status}`;
+          if (res.status === 400 || res.status === 403) {
+            throw new Error(`API 키 인증 실패 (${res.status}): 키가 정확한지 확인해 주세요. (${msg})`);
+          }
+          if (res.status === 429) {
+            throw new Error(`요청 한도 초과(429): 잠시 후 다시 시도하거나 모델을 gemini-2.5-flash-lite로 바꿔보세요.`);
+          }
+          throw new Error(msg);
+        }
+
+        saveGeminiConfig({ apiKey, model });
+        localStorage.removeItem('medsnap_ocr_engine_manual');
+        document.getElementById('imgqOcrEngine').value = 'gemini';
+        renderGeminiUI();
+        showToast(`✨ Gemini API (${model}) 연결 및 저장 완료!`, 'success');
+      } catch (err) {
+        showToast(err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '🔗 API 키 테스트 & 저장';
+      }
+    }
+
+    async function callGeminiVisionOcr(jpegDataUrl, cfg, options) {
+      const base64Data = jpegDataUrl.includes(',') ? jpegDataUrl.split(',')[1] : jpegDataUrl;
+      const autoExplain = Boolean(options.autoExplain);
+      const detectColor = Boolean(options.detectColor);
+
+      const prompt = [
+        '당신은 대한민국 의과대학 객관식 기출문제 이미지를 정확히 전사하고 분류하는 도우미입니다.',
+        '첨부된 문제 이미지에서 텍스트와 시각적 정보를 분석해 반드시 아래 JSON 형식만 출력하세요(마크다운 설명 금지).',
+        '{',
+        '  "stem": "발문 원문 그대로 (맞춤법·띄어쓰기 정확하게, 한 문장 내 어색한 줄바꿈은 공백으로 자연스럽게 연결. 상단 출제자 워터마크는 제외)",',
+        '  "choices": ["1번 선지 내용 (앞의 1), ① 등 번호 기호는 제거)", "2번 선지 내용", ...],',
+        '  "highlighted_choice_index": -1,',
+        '  "inferred_choice_index": -1,',
+        '  "disease": "사진·증례의 핵심 질환명 또는 주제 (한글과 영어 병기, 예: 스테로이드 유발 후낭하 백내장 (Steroid-induced posterior subcapsular cataract))",',
+        '  "explanation": "핵심 감별 소견과 정답 근거 요약 2-3문장 (의학 용어는 영어 병기)",',
+        '  "photo_boxes": [[ymin, xmin, ymax, xmax]]',
+        '}',
+        '규칙:',
+        '1. stem과 choices는 이미지에 적힌 한글·영어·숫자·단위를 오타 없이 최대한 정확하게 옮기세요.',
+        detectColor
+          ? '2. highlighted_choice_index: 이미지에서 파란색/빨간색 글씨, 굵은 강조, 밑줄, 동그라미, 체크 표시 등으로 정답 표시가 되어 있는 선지가 있으면 0부터 시작하는 인덱스(1번=0, 2번=1, 3번=2, 4번=3, 5번=4)를 적으세요. 시각적 표시가 전혀 없으면 -1을 적으세요.'
+          : '2. highlighted_choice_index는 -1로 두세요.',
+        autoExplain
+          ? '3. inferred_choice_index: 선지가 2개 이상이면 의학적으로 정답인 선지의 0부터 시작하는 인덱스를 적고, disease와 explanation도 간결하고 정확하게 작성하세요.'
+          : '3. inferred_choice_index는 -1, disease와 explanation은 빈 문자열("")로 두세요.',
+        '4. photo_boxes: 이미지 안에 포함된 임상 사진, 내시경, 세극등, CT/MRI/X-ray, 조직사진, 도표의 바운딩 박스를 0-1000 정규화 좌표 [ymin, xmin, ymax, xmax] 배열로 반환하세요(글자 영역 제외, 사진이 없으면 빈 배열 []).'
+      ].join('\n');
+
+      const tryModels = [cfg.model || 'gemini-2.5-flash'];
+      if (!tryModels.includes('gemini-2.5-flash')) tryModels.push('gemini-2.5-flash');
+      if (!tryModels.includes('gemini-2.0-flash')) tryModels.push('gemini-2.0-flash');
+
+      let lastErr = null;
+      for (const modelName of tryModels) {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
+        const body = JSON.stringify({
+          contents: [{
+            parts: [
+              { text: prompt },
+              { inline_data: { mime_type: 'image/jpeg', data: base64Data } }
+            ]
+          }],
+          generationConfig: {
+            temperature: 0.1,
+            responseMimeType: 'application/json'
+          }
+        });
+
+        for (let attempt = 0; attempt < 2; attempt++) {
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body
+          });
+
+          if (res.status === 429 && attempt === 0) {
+            await sleepMs(4500);
+            continue;
+          }
+
+          if (res.status === 404) {
+            lastErr = new Error(`모델 ${modelName}을(를) 찾을 수 없습니다.`);
+            break; // try next fallback model
+          }
+
+          if (!res.ok) {
+            const errData = await res.json().catch(() => ({}));
+            const msg = errData?.error?.message || `HTTP ${res.status}`;
+            if (res.status === 400 || res.status === 403) {
+              throw new Error(`Gemini API 키 오류(${res.status}): 설정에서 키를 확인해 주세요.`);
+            }
+            if (res.status === 429) {
+              throw new Error('무료 API 분당 요청 한도 초과(429). 잠시(30초 정도) 기다린 뒤 다시 시도해 주세요.');
+            }
+            throw new Error(msg);
+          }
+
+          const data = await res.json();
+          const textPart = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
+          if (!textPart) {
+            throw new Error('Gemini가 빈 응답을 반환했습니다.');
+          }
+          return { parsed: extractJsonObject(textPart), usedModel: modelName };
+        }
+      }
+      throw lastErr || new Error('Gemini API 호출에 실패했습니다.');
+    }
+
     async function handleQuestionImageFiles(files) {
       const allArr = Array.from(files || []);
       const pdfFiles = allArr.filter(f => f.name && f.name.toLowerCase().endsWith('.pdf'));
@@ -2657,10 +2915,25 @@
         return;
       }
 
+      const engine = document.getElementById('imgqOcrEngine').value;
       const autoCrop = document.getElementById('optImgAutoCrop').checked;
-      const runOcr = document.getElementById('optImgRunOcr').checked;
+      const autoExplain = document.getElementById('optImgAutoExplain').checked;
       const detectColor = document.getElementById('optImgDetectColor').checked;
       const deckName = document.getElementById('imgqDeckName').value.trim() || '사진 문제 덱';
+
+      let geminiCfg = null;
+      if (engine === 'gemini') {
+        geminiCfg = loadGeminiConfig();
+        if (!geminiCfg || !geminiCfg.apiKey) {
+          showToast('Gemini Vision을 쓰려면 먼저 무료 API 키를 등록해 주세요.', 'error');
+          switchView('backup');
+          setTimeout(() => {
+            document.getElementById('geminiApiCard')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            document.getElementById('geminiApiKeyInput')?.focus();
+          }, 120);
+          return;
+        }
+      }
 
       const pWrap = document.getElementById('imgqProgressWrap');
       const pBar = document.getElementById('imgqProgressBar');
@@ -2671,10 +2944,10 @@
       pPct.textContent = '5%';
 
       try {
-        let worker = null;
-        if (runOcr) {
+        let tessWorker = null;
+        if (engine === 'tesseract') {
           pText.textContent = ocrWorkerInstance
-            ? 'OCR 엔진 준비 완료...'
+            ? '브라우저 OCR 엔진 준비 완료...'
             : '브라우저 OCR(한글+영어) 모델 불러오는 중... (최초 1회 약 5-15초 소요)';
           ocrProgressCallback = (m) => {
             if (m && m.status && typeof m.progress === 'number') {
@@ -2692,7 +2965,7 @@
               }
             }
           };
-          worker = await getOcrWorker();
+          tessWorker = await getOcrWorker();
         }
 
         let addedCount = 0;
@@ -2707,7 +2980,7 @@
 
           const imgEl = await loadImageElementFromFile(file);
 
-          // Draw onto working canvas (cap at 1800px max side for fast, crisp OCR)
+          // Draw onto working canvas (cap at 1800px max side)
           const maxWork = 1800;
           let cw = imgEl.naturalWidth || imgEl.width;
           let ch = imgEl.naturalHeight || imgEl.height;
@@ -2723,9 +2996,9 @@
           wctx.fillRect(0, 0, cw, ch);
           wctx.drawImage(imgEl, 0, 0, cw, ch);
 
-          const fullPageDataUrl = await compressImageDataUrl(workCanvas.toDataURL('image/jpeg', 0.88), 1350, 0.84);
+          const fullPageDataUrl = await compressImageDataUrl(workCanvas.toDataURL('image/jpeg', 0.88), 1400, 0.86);
 
-          // Step 1: Detect embedded clinical photo boxes
+          // Step 1: Detect embedded clinical photo boxes locally
           let photoBoxes = [];
           let bg = [255, 255, 255];
           const extractedImages = [];
@@ -2739,14 +3012,75 @@
             }
           }
 
-          // Step 2: Run OCR on a masked canvas (paint detected photo boxes with bg color so OCR focuses purely on text)
           let stem = '';
           let choices = [];
           let answer = '';
+          let explanation = '';
           let answerChoiceIndex = -1;
           let colorDetected = false;
+          let ocrBadgeText = '';
 
-          if (runOcr && worker) {
+          // Step 2: Run selected OCR engine
+          if (engine === 'gemini' && geminiCfg) {
+            const midPct = Math.round(((i + 0.35) / imgFiles.length) * 100);
+            pText.textContent = `[${fname}] (${i + 1} / ${imgFiles.length}) ✨ Gemini Vision 고정밀 인식 중...`;
+            pBar.style.width = `${Math.max(12, midPct)}%`;
+            pPct.textContent = `${Math.max(12, midPct)}%`;
+
+            const { parsed: g } = await callGeminiVisionOcr(fullPageDataUrl, geminiCfg, {
+              autoExplain,
+              detectColor
+            });
+
+            stem = String(g.stem || '').trim();
+            choices = Array.isArray(g.choices)
+              ? g.choices.map(x => cleanChoiceText(String(x || ''))).filter(Boolean)
+              : [];
+
+            const hlIdx = typeof g.highlighted_choice_index === 'number' ? g.highlighted_choice_index : -1;
+            const infIdx = typeof g.inferred_choice_index === 'number' ? g.inferred_choice_index : -1;
+            const disease = String(g.disease || '').trim();
+            explanation = String(g.explanation || '').trim();
+
+            if (hlIdx >= 0 && hlIdx < choices.length) {
+              answerChoiceIndex = hlIdx;
+              colorDetected = true;
+            } else if (autoExplain && infIdx >= 0 && infIdx < choices.length) {
+              answerChoiceIndex = infIdx;
+            }
+
+            if (disease) {
+              answer = answerChoiceIndex >= 0 ? `${disease} (정답: ${answerChoiceIndex + 1}번)` : disease;
+            } else if (answerChoiceIndex >= 0) {
+              answer = choices[answerChoiceIndex];
+            }
+
+            // Fallback photo crop using Gemini bounding boxes if local detector found none
+            if (autoCrop && extractedImages.length === 0 && Array.isArray(g.photo_boxes) && g.photo_boxes.length > 0) {
+              for (const b of g.photo_boxes) {
+                if (!Array.isArray(b) || b.length !== 4) continue;
+                const [ymin, xmin, ymax, xmax] = b.map(Number);
+                if ([ymin, xmin, ymax, xmax].some(v => Number.isNaN(v))) continue;
+                const x0 = Math.max(0, Math.round((xmin / 1000) * cw));
+                const y0 = Math.max(0, Math.round((ymin / 1000) * ch));
+                const x1 = Math.min(cw, Math.round((xmax / 1000) * cw));
+                const y1 = Math.min(ch, Math.round((ymax / 1000) * ch));
+                const bw = x1 - x0;
+                const bh = y1 - y0;
+                if (bw >= 60 && bh >= 60 && (bw * bh) / (cw * ch) < 0.90) {
+                  photoBoxes.push({ x0, y0, x1, y1 });
+                  extractedImages.push(cropBoxFromCanvas(workCanvas, { x0, y0, x1, y1 }));
+                }
+              }
+            }
+
+            ocrBadgeText = '✨ Gemini OCR';
+
+            // Gentle pacing for batch uploads to stay well within free-tier RPM limits
+            if (i < imgFiles.length - 1) {
+              await sleepMs(1100);
+            }
+          } else if (engine === 'tesseract' && tessWorker) {
             const ocrScale = cw < 950 ? Math.min(2.0, 1100 / cw) : 1.0;
             const ocrCanvas = document.createElement('canvas');
             ocrCanvas.width = Math.round(cw * ocrScale);
@@ -2756,7 +3090,6 @@
             octx.imageSmoothingQuality = 'high';
             octx.drawImage(workCanvas, 0, 0, ocrCanvas.width, ocrCanvas.height);
 
-            // Mask out photo regions so Tesseract doesn't hallucinate text inside clinical photos
             if (photoBoxes.length > 0) {
               octx.fillStyle = `rgb(${bg[0]}, ${bg[1]}, ${bg[2]})`;
               for (const b of photoBoxes) {
@@ -2772,13 +3105,13 @@
             ocrProgressCallback = (m) => {
               if (m && m.status === 'recognizing text' && typeof m.progress === 'number') {
                 const overall = Math.round(((i + m.progress) / imgFiles.length) * 100);
-                pText.textContent = `[${fname}] (${i + 1} / ${imgFiles.length}) 글자 인식(OCR) 중...`;
+                pText.textContent = `[${fname}] (${i + 1} / ${imgFiles.length}) 브라우저 OCR 중...`;
                 pBar.style.width = `${overall}%`;
                 pPct.textContent = `${overall}%`;
               }
             };
 
-            const res = await worker.recognize(ocrCanvas);
+            const res = await tessWorker.recognize(ocrCanvas);
             const built = buildLinesAndDetectColoredAnswer(res.data, workCanvas, ocrScale, bg, detectColor);
             const parsed = parseQuestionText(built.text);
 
@@ -2791,17 +3124,18 @@
               answer = choices[built.coloredChoiceIndex];
               colorDetected = true;
             }
+            ocrBadgeText = '브라우저 OCR';
           }
 
-          // If no embedded photo was found and OCR wasn't run (or found almost no text), attach full image directly
-          if (extractedImages.length === 0 && (!runOcr || (stem.length < 15 && choices.length === 0))) {
+          // If no embedded photo was extracted and OCR is off (or found almost no text), attach full image
+          if (extractedImages.length === 0 && (engine === 'none' || (stem.length < 15 && choices.length === 0))) {
             extractedImages.push(fullPageDataUrl);
           }
 
           imgqPreviewCards.push({
             _include: true,
             _filename: fname,
-            _ocrDone: runOcr,
+            _ocrBadge: ocrBadgeText,
             _autoCropped: photoBoxes.length > 0,
             _colorDetected: colorDetected,
             deck: deckName,
@@ -2809,7 +3143,7 @@
             choices,
             answer,
             answerChoiceIndex,
-            explanation: '',
+            explanation,
             images: extractedImages,
             pageImage: fullPageDataUrl,
             sourcePage: null
@@ -2876,24 +3210,28 @@
                       <strong>${escapeHtml(c._filename || '이미지')}</strong>
                     </label>
                     <span class="pill ${c._autoCropped ? 'pill-blue' : 'pill-amber'}">${c._autoCropped ? '임상 사진 자동 추출' : '사진 수동 자르기 가능'}</span>
-                    ${c._ocrDone ? `<span class="pill pill-green">OCR 인식됨</span>` : ''}
-                    ${c._colorDetected ? `<span class="pill pill-green">색상 정답 자동 감지</span>` : ''}
+                    ${c._ocrBadge ? `<span class="pill pill-green">${escapeHtml(c._ocrBadge)}</span>` : ''}
+                    ${c._colorDetected ? `<span class="pill pill-green">표시 정답 자동 감지</span>` : ''}
                   </div>
                   <button type="button" class="btn btn-ghost btn-sm" data-imgq-del="${idx}">제거</button>
                 </div>
 
-                <textarea class="textarea mb-1" style="min-height: 68px; padding: 8px 11px; font-size: 0.86rem;"
+                <textarea class="textarea mb-1" style="min-height: 66px; padding: 8px 11px; font-size: 0.86rem;"
                   data-imgq-stem="${idx}"
-                  placeholder="인식된 발문 (오타가 있으면 바로 수정하세요)">${escapeHtml(c.stem)}</textarea>
+                  placeholder="인식된 발문">${escapeHtml(c.stem)}</textarea>
 
-                <div class="row" style="gap: 8px;">
+                <div class="row mb-1" style="gap: 8px;">
                   <input type="text" class="input" style="flex: 1; padding: 7px 11px; font-size: 0.88rem; font-weight: 700;"
                     data-imgq-answer="${idx}"
                     value="${escapeHtml(c.answer)}"
                     placeholder="병명 / 정답 입력 (또는 아래 선지 클릭)" />
                 </div>
 
-                ${chips ? `<div class="chip-wrap">${chips}</div>` : ''}
+                ${chips ? `<div class="chip-wrap mb-1">${chips}</div>` : ''}
+
+                <textarea class="textarea" style="min-height: 54px; padding: 7px 11px; font-size: 0.83rem; color: var(--text-muted);"
+                  data-imgq-explain="${idx}"
+                  placeholder="해설 / 감별 포인트 (선택)">${escapeHtml(c.explanation || '')}</textarea>
               </div>
             </div>
           `;
@@ -3914,6 +4252,7 @@
         cfg.isPrivate = Boolean(repoData.private);
         saveGhConfig(cfg);
         renderGhSyncUI();
+      renderGeminiUI();
 
         if (!repoData.private) {
           showToast('연결되었으나 공개(Public) 저장소입니다. GitHub에서 Private으로 바꾸길 권장합니다.', 'error');
@@ -4268,6 +4607,9 @@
         } else if (e.target.dataset.imgqStem !== undefined) {
           const pi = parseInt(e.target.dataset.imgqStem, 10);
           imgqPreviewCards[pi].stem = e.target.value;
+        } else if (e.target.dataset.imgqExplain !== undefined) {
+          const pi = parseInt(e.target.dataset.imgqExplain, 10);
+          imgqPreviewCards[pi].explanation = e.target.value;
         }
       });
 
@@ -4559,6 +4901,49 @@
         document.getElementById('ghToken').value = '';
         renderGhSyncUI();
         showToast('GitHub 동기화 설정이 지워졌습니다.');
+      });
+
+      // Gemini Vision OCR Settings Actions
+      document.getElementById('btnGeminiTestSave').addEventListener('click', testAndSaveGeminiKey);
+      document.getElementById('btnGeminiToggleKey').addEventListener('click', () => {
+        const inp = document.getElementById('geminiApiKeyInput');
+        const btn = document.getElementById('btnGeminiToggleKey');
+        if (inp.type === 'password') {
+          inp.type = 'text';
+          btn.textContent = '숨김';
+        } else {
+          inp.type = 'password';
+          btn.textContent = '표시';
+        }
+      });
+      document.getElementById('geminiModelSelect').addEventListener('change', () => {
+        const cfg = loadGeminiConfig();
+        if (cfg && cfg.apiKey) {
+          cfg.model = document.getElementById('geminiModelSelect').value;
+          saveGeminiConfig(cfg);
+          renderGeminiUI();
+        }
+      });
+      document.getElementById('btnGeminiClear').addEventListener('click', () => {
+        if (!confirm('이 기기에 저장된 Gemini API 키를 지울까요?')) return;
+        localStorage.removeItem(GEMINI_CFG_KEY);
+        document.getElementById('geminiApiKeyInput').value = '';
+        renderGeminiUI();
+        showToast('Gemini API 키가 지워졌습니다.');
+      });
+      document.getElementById('btnGoGeminiSetup').addEventListener('click', () => {
+        switchView('backup');
+        setTimeout(() => {
+          document.getElementById('geminiApiCard')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          document.getElementById('geminiApiKeyInput')?.focus();
+        }, 100);
+      });
+      document.getElementById('btnGoToImgqFromSettings').addEventListener('click', () => {
+        switchView('import');
+        switchImportSubtab('imgq');
+      });
+      document.getElementById('imgqOcrEngine').addEventListener('change', () => {
+        localStorage.setItem('medsnap_ocr_engine_manual', '1');
       });
 
       // Backup / Restore Actions
