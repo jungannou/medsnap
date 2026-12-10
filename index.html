@@ -1012,10 +1012,6 @@
                 임상 사진 영역 자동 추출 (배경 분리 + AI 위치 보정)
               </label>
               <label class="checkbox-label">
-                <input type="checkbox" id="optImgAutoExplain" checked />
-                핵심 병명(한·영) 및 감별 해설 자동 채우기 (Gemini 사용 시)
-              </label>
-              <label class="checkbox-label">
                 <input type="checkbox" id="optImgDetectColor" checked />
                 파란색 정답 선지 자동 감지 (픽셀 분석 + AI 이중 감지)
               </label>
@@ -1046,7 +1042,7 @@
               <div>
                 <h3 style="font-size: 1.05rem;">이미지 자동 분류 미리보기 (<span id="imgqPreviewCount">0</span>개 카드)</h3>
                 <p style="font-size: 0.84rem; color: var(--text-muted); margin-top: 2px;">
-                  발문·병명·해설을 확인하고 필요하면 수정하세요. 사진 영역이 어긋나면 "사진 자르기"로 원본에서 직접 지정할 수 있습니다.
+                  인식된 발문과 정답 선지를 확인하고 필요하면 수정하세요. 사진 영역이 어긋나면 "사진 자르기"로 원본에서 직접 지정할 수 있습니다.
                 </p>
               </div>
               <div class="row">
@@ -1216,7 +1212,7 @@
           <div>
             <h3 style="font-size: 1.08rem;">✨ Gemini Vision 고정밀 OCR 설정 (무료 API 키)</h3>
             <p style="font-size: 0.85rem; color: var(--text-muted); margin-top: 3px;">
-              Google AI Studio(aistudio.google.com)에서 무료 API 키를 발급받아 입력하면, 문제 사진의 한글·영어 의학 텍스트와 파란색 정답 표시, 핵심 병명·해설을 오타 없이 자동 추출합니다.
+              Google AI Studio(aistudio.google.com)에서 무료 API 키를 발급받아 입력하면, 문제 사진의 한글·영어 의학 텍스트와 파란색 정답 표시를 오타 없이 자동 추출합니다.
             </p>
           </div>
           <span class="pill" id="geminiStatusPill">미설정</span>
@@ -3186,21 +3182,17 @@
 
     async function callGeminiVisionOcr(jpegDataUrl, cfg, options) {
       const base64Data = jpegDataUrl.includes(',') ? jpegDataUrl.split(',')[1] : jpegDataUrl;
-      const autoExplain = Boolean(options.autoExplain);
       const detectColor = Boolean(options.detectColor);
 
       const prompt = [
-        '당신은 대한민국 의과대학 객관식 기출문제 이미지를 정확히 전사하고 분류하는 도우미입니다.',
-        '첨부된 문제 이미지에서 텍스트와 글씨 색상을 정밀하게 분석해 반드시 아래 JSON 형식만 출력하세요(마크다운 설명 금지).',
+        '당신은 대한민국 의과대학 객관식 기출문제 이미지를 정확히 전사하고 분류하는 OCR 도우미입니다.',
+        '첨부된 문제 이미지의 텍스트와 글씨 색상만 분석해 반드시 아래 JSON 형식만 출력하세요(해설·추론·마크다운 설명 금지).',
         '{',
         '  "stem": "발문 원문 그대로 (맞춤법·띄어쓰기 정확하게, 한 문장 내 어색한 줄바꿈은 공백으로 자연스럽게 연결. 상단 출제자 워터마크는 제외)",',
         '  "choices": ["1번 선지 내용 (앞의 1), ① 등 번호 기호는 제거)", "2번 선지 내용", ...],',
         '  "choice_colors": ["black", "black", "black", "blue", "black"],',
         '  "blue_choice_number": 0,',
         '  "choice_y_ranges": [[ymin, ymax], ...],',
-        '  "inferred_choice_number": 0,',
-        '  "disease": "사진·증례의 핵심 질환명 또는 주제 (한글과 영어 병기, 예: 스테로이드 유발 후낭하 백내장 (Steroid-induced posterior subcapsular cataract))",',
-        '  "explanation": "핵심 감별 소견과 정답 근거 요약 2-3문장 (의학 용어는 영어 병기)",',
         '  "photo_boxes": [[ymin, xmin, ymax, xmax]]',
         '}',
         '규칙:',
@@ -3209,10 +3201,7 @@
           ? '2. choice_colors 및 blue_choice_number (매우 중요): 기출문제의 정답 선지 1개는 다른 검은색/회색 선지들과 달리 파란색(청색·남색·하늘색) 글씨로 표시되어 있습니다. 밑줄은 정답 표시가 아닙니다. 각 선지의 실제 글자 색상을 하나씩 확인해 choice_colors에 "black" 또는 "blue"로 기록하고, 파란색으로 쓰인 선지의 번호(1부터 시작: 1, 2, 3, 4, 5 중 하나)를 blue_choice_number에 적으세요. 파란색 선지가 전혀 없으면 0을 적으세요.'
           : '2. choice_colors는 빈 배열 [], blue_choice_number는 0으로 두세요.',
         '3. choice_y_ranges: choices 배열과 같은 개수로, 각 선지 텍스트가 이미지 전체 높이(0-1000)에서 차지하는 [ymin, ymax] 세로 범위를 순서대로 적으세요.',
-        autoExplain
-          ? '4. inferred_choice_number: 선지가 2개 이상이면 의학적으로 정답인 선지 번호(1부터 시작: 1-5)를 적고, disease와 explanation도 간결하고 정확하게 작성하세요.'
-          : '4. inferred_choice_number는 0, disease와 explanation은 빈 문자열("")로 두세요.',
-        '5. photo_boxes: 이미지 안에 포함된 임상 사진, 내시경, 세극등, CT/MRI/X-ray, 조직사진, 도표의 바운딩 박스를 0-1000 정규화 좌표 [ymin, xmin, ymax, xmax] 배열로 반환하세요(글자 영역 제외, 사진이 없으면 빈 배열 []).'
+        '4. photo_boxes: 이미지 안에 포함된 임상 사진, 내시경, 세극등, CT/MRI/X-ray, 조직사진, 도표의 바운딩 박스를 0-1000 정규화 좌표 [ymin, xmin, ymax, xmax] 배열로 반환하세요(글자 영역 제외, 사진이 없으면 빈 배열 []).'
       ].join('\n');
 
       const tryModels = [(cfg.model || DEFAULT_GEMINI_MODEL).replace(/^models\//, '')];
@@ -3305,7 +3294,6 @@
 
       const engine = document.getElementById('imgqOcrEngine').value;
       const autoCrop = document.getElementById('optImgAutoCrop').checked;
-      const autoExplain = document.getElementById('optImgAutoExplain').checked;
       const detectColor = document.getElementById('optImgDetectColor').checked;
       const deckName = document.getElementById('imgqDeckName').value.trim() || '사진 문제 덱';
 
@@ -3418,7 +3406,6 @@
             pPct.textContent = `${Math.max(12, midPct)}%`;
 
             const { parsed: g } = await callGeminiVisionOcr(fullPageDataUrl, geminiCfg, {
-              autoExplain,
               detectColor
             });
 
@@ -3471,26 +3458,15 @@
               }
             }
 
-            // (3) Medical reasoning fallback (1-based inferred_choice_number)
-            const infNum = parseInt(g.inferred_choice_number, 10);
-            const infIdx = !Number.isNaN(infNum) && infNum >= 1 && infNum <= choices.length ? infNum - 1 : -1;
-
-            const disease = String(g.disease || '').trim();
-            explanation = String(g.explanation || '').trim();
-
             if (pixelBlueIdx >= 0) {
               answerChoiceIndex = pixelBlueIdx;
               colorDetected = true;
             } else if (aiBlueIdx >= 0) {
               answerChoiceIndex = aiBlueIdx;
               colorDetected = true;
-            } else if (autoExplain && infIdx >= 0) {
-              answerChoiceIndex = infIdx;
             }
 
-            if (disease) {
-              answer = answerChoiceIndex >= 0 ? `${disease} (정답: ${answerChoiceIndex + 1}번)` : disease;
-            } else if (answerChoiceIndex >= 0) {
+            if (answerChoiceIndex >= 0) {
               answer = `${answerChoiceIndex + 1}번: ${choices[answerChoiceIndex]}`;
             }
 
