@@ -1,0 +1,3218 @@
+<!DOCTYPE html>
+<html lang="ko" data-theme="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>MedSnap Anki - 의학 사진 병명 플래시카드</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><rect width=%22100%22 height=%22100%22 rx=%2222%22 fill=%22%232563eb%22/><text x=%2250%22 y=%2268%22 font-size=%2256%22 text-anchor=%22middle%22 fill=%22white%22 font-family=%22sans-serif%22 font-weight=%22bold%22>M</text></svg>" />
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --bg-elev: #111827;
+      --bg-card: #162033;
+      --bg-soft: #1e293b;
+      --border: #263449;
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+      --primary: #3b82f6;
+      --primary-hover: #2563eb;
+      --primary-soft: rgba(59, 130, 246, 0.16);
+      --success: #10b981;
+      --success-soft: rgba(16, 185, 129, 0.16);
+      --warning: #f59e0b;
+      --warning-soft: rgba(245, 158, 11, 0.16);
+      --danger: #ef4444;
+      --danger-soft: rgba(239, 68, 68, 0.16);
+      --purple: #8b5cf6;
+      --purple-soft: rgba(139, 92, 246, 0.16);
+      --radius: 14px;
+      --radius-sm: 10px;
+      --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+    }
+
+    [data-theme="light"] {
+      --bg: #f4f7fb;
+      --bg-elev: #ffffff;
+      --bg-card: #ffffff;
+      --bg-soft: #eef2f7;
+      --border: #d8e1ec;
+      --text: #0f172a;
+      --text-muted: #475569;
+      --primary: #2563eb;
+      --primary-hover: #1d4ed8;
+      --primary-soft: rgba(37, 99, 235, 0.1);
+      --success: #059669;
+      --success-soft: rgba(5, 150, 105, 0.12);
+      --warning: #d97706;
+      --warning-soft: rgba(217, 119, 6, 0.12);
+      --danger: #dc2626;
+      --danger-soft: rgba(220, 38, 38, 0.12);
+      --purple: #7c3aed;
+      --purple-soft: rgba(124, 58, 237, 0.12);
+      --shadow: 0 8px 24px rgba(15, 23, 42, 0.08);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    html, body { height: 100%; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.55;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    button, input, textarea, select {
+      font: inherit;
+      color: inherit;
+    }
+
+    /* Header */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(17, 24, 39, 0.9);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid var(--border);
+    }
+    [data-theme="light"] .topbar {
+      background: rgba(255, 255, 255, 0.92);
+    }
+    .topbar-inner {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 800;
+      font-size: 1.1rem;
+      letter-spacing: -0.02em;
+    }
+    .brand-logo {
+      width: 34px;
+      height: 34px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #3b82f6, #06b6d4);
+      display: grid;
+      place-items: center;
+      color: #fff;
+      font-weight: 900;
+      font-size: 1.05rem;
+      box-shadow: 0 4px 12px rgba(59, 130, 246, 0.35);
+    }
+    .brand-sub {
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--primary);
+      background: var(--primary-soft);
+      padding: 2px 8px;
+      border-radius: 999px;
+    }
+
+    .nav-tabs {
+      display: flex;
+      gap: 6px;
+      background: var(--bg-soft);
+      padding: 4px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      overflow-x: auto;
+    }
+    .nav-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      padding: 8px 14px;
+      border-radius: 9px;
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: all 0.16s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .nav-btn:hover { color: var(--text); }
+    .nav-btn.active {
+      background: var(--primary);
+      color: #fff;
+      box-shadow: 0 3px 10px rgba(37, 99, 235, 0.3);
+    }
+    .badge-count {
+      font-size: 0.74rem;
+      padding: 1px 6px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.2);
+    }
+    .nav-btn:not(.active) .badge-count {
+      background: var(--border);
+      color: var(--text);
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Main Container */
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 20px 16px 80px;
+    }
+
+    .view { display: none; }
+    .view.active { display: block; animation: fadeIn 0.2s ease; }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Common UI */
+    .card-box {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: var(--shadow);
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      padding: 9px 15px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--bg-soft);
+      color: var(--text);
+      font-size: 0.9rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .btn:hover:not(:disabled) {
+      filter: brightness(1.08);
+      transform: translateY(-1px);
+    }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+    .btn-success { background: var(--success); border-color: var(--success); color: #fff; }
+    .btn-warning { background: var(--warning); border-color: var(--warning); color: #111; }
+    .btn-danger { background: var(--danger-soft); border-color: rgba(239, 68, 68, 0.4); color: var(--danger); }
+    .btn-danger-solid { background: var(--danger); border-color: var(--danger); color: #fff; }
+    .btn-ghost { background: transparent; border-color: transparent; color: var(--text-muted); }
+    .btn-ghost:hover { background: var(--bg-soft); color: var(--text); }
+    .btn-sm { padding: 6px 11px; font-size: 0.82rem; border-radius: 8px; }
+    .btn-icon { width: 36px; height: 36px; padding: 0; border-radius: 10px; }
+
+    .input, .select, .textarea {
+      width: 100%;
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 10px 13px;
+      font-size: 0.94rem;
+      color: var(--text);
+      outline: none;
+      transition: border-color 0.15s ease;
+    }
+    .input:focus, .select:focus, .textarea:focus {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px var(--primary-soft);
+    }
+    .textarea { resize: vertical; min-height: 110px; line-height: 1.5; }
+    .label {
+      display: block;
+      font-size: 0.82rem;
+      font-weight: 700;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 16px;
+    }
+    @media (max-width: 768px) {
+      .grid-2 { grid-template-columns: 1fr; }
+    }
+
+    .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .row-between { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+    .mt-1 { margin-top: 8px; }
+    .mt-2 { margin-top: 14px; }
+    .mt-3 { margin-top: 22px; }
+    .mb-1 { margin-bottom: 8px; }
+    .mb-2 { margin-bottom: 14px; }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: var(--bg-soft);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+    }
+    .pill-blue { background: var(--primary-soft); border-color: rgba(59,130,246,0.35); color: #60a5fa; }
+    [data-theme="light"] .pill-blue { color: #1d4ed8; }
+    .pill-green { background: var(--success-soft); border-color: rgba(16,185,129,0.35); color: #34d399; }
+    [data-theme="light"] .pill-green { color: #047857; }
+    .pill-amber { background: var(--warning-soft); border-color: rgba(245,158,11,0.35); color: #fbbf24; }
+    [data-theme="light"] .pill-amber { color: #b45309; }
+    .pill-red { background: var(--danger-soft); border-color: rgba(239,68,68,0.35); color: #f87171; }
+    [data-theme="light"] .pill-red { color: #b91c1c; }
+
+    /* Stats Strip */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+    @media (max-width: 640px) {
+      .stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .stat-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 14px 16px;
+    }
+    .stat-label { font-size: 0.78rem; color: var(--text-muted); font-weight: 600; }
+    .stat-value { font-size: 1.55rem; font-weight: 800; margin-top: 2px; letter-spacing: -0.02em; }
+
+    /* Study Area */
+    .study-controls {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      margin-bottom: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .study-card {
+      max-width: 860px;
+      margin: 0 auto;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      overflow: hidden;
+      box-shadow: var(--shadow);
+    }
+    .study-card-header {
+      padding: 13px 18px;
+      border-bottom: 1px solid var(--border);
+      background: var(--bg-elev);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .study-card-body {
+      padding: 22px;
+    }
+
+    .photo-stage {
+      position: relative;
+      background: #050811;
+      border-radius: 14px;
+      border: 1px solid var(--border);
+      min-height: 280px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      margin-bottom: 16px;
+    }
+    .photo-stage img {
+      max-width: 100%;
+      max-height: 460px;
+      object-fit: contain;
+      cursor: zoom-in;
+      display: block;
+    }
+    .photo-thumbs {
+      display: flex;
+      gap: 8px;
+      padding: 10px;
+      background: rgba(15, 23, 42, 0.85);
+      width: 100%;
+      justify-content: center;
+      flex-wrap: wrap;
+      border-top: 1px solid rgba(255,255,255,0.08);
+    }
+    .photo-thumb {
+      width: 58px;
+      height: 44px;
+      object-fit: cover;
+      border-radius: 6px;
+      border: 2px solid transparent;
+      cursor: pointer;
+      opacity: 0.65;
+    }
+    .photo-thumb.active {
+      border-color: var(--primary);
+      opacity: 1;
+    }
+
+    .hint-panel {
+      background: var(--bg-soft);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 15px 16px;
+      margin-top: 12px;
+      white-space: pre-wrap;
+      font-size: 0.96rem;
+    }
+    .hint-title {
+      font-size: 0.78rem;
+      font-weight: 800;
+      color: var(--primary);
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      margin-bottom: 6px;
+    }
+
+    .choice-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 8px;
+    }
+    .choice-item {
+      text-align: left;
+      padding: 11px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--bg-elev);
+      color: var(--text);
+      cursor: pointer;
+      font-size: 0.94rem;
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      transition: all 0.14s ease;
+    }
+    .choice-item:hover { border-color: var(--primary); background: var(--primary-soft); }
+    .choice-item.selected { border-color: var(--primary); background: var(--primary-soft); font-weight: 600; }
+    .choice-item.correct { border-color: var(--success); background: var(--success-soft); font-weight: 700; }
+    .choice-item.wrong { border-color: var(--danger); background: var(--danger-soft); }
+    .choice-num {
+      flex-shrink: 0;
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      background: var(--bg-soft);
+      border: 1px solid var(--border);
+      display: grid;
+      place-items: center;
+      font-size: 0.8rem;
+      font-weight: 800;
+    }
+
+    .answer-box {
+      margin-top: 18px;
+      padding: 18px;
+      border-radius: 14px;
+      background: var(--success-soft);
+      border: 1px solid rgba(16, 185, 129, 0.4);
+    }
+    .answer-disease {
+      font-size: 1.35rem;
+      font-weight: 800;
+      color: var(--text);
+      margin-top: 4px;
+      word-break: keep-all;
+    }
+    .answer-exp {
+      margin-top: 12px;
+      padding-top: 12px;
+      border-top: 1px solid rgba(16, 185, 129, 0.25);
+      white-space: pre-wrap;
+      font-size: 0.92rem;
+      color: var(--text);
+    }
+
+    .rating-bar {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 18px;
+    }
+    @media (max-width: 560px) {
+      .rating-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    .rate-btn {
+      padding: 12px 10px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--bg-soft);
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      transition: all 0.15s ease;
+    }
+    .rate-btn:hover { transform: translateY(-2px); }
+    .rate-btn .r-title { font-weight: 800; font-size: 0.95rem; }
+    .rate-btn .r-sub { font-size: 0.76rem; opacity: 0.85; }
+    .rate-again { border-color: rgba(239,68,68,0.5); background: var(--danger-soft); color: #f87171; }
+    .rate-hard { border-color: rgba(245,158,11,0.5); background: var(--warning-soft); color: #fbbf24; }
+    .rate-good { border-color: rgba(16,185,129,0.5); background: var(--success-soft); color: #34d399; }
+    .rate-easy { border-color: rgba(59,130,246,0.5); background: var(--primary-soft); color: #60a5fa; }
+    [data-theme="light"] .rate-again { color: #b91c1c; }
+    [data-theme="light"] .rate-hard { color: #b45309; }
+    [data-theme="light"] .rate-good { color: #047857; }
+    [data-theme="light"] .rate-easy { color: #1d4ed8; }
+
+    /* Dropzone */
+    .dropzone {
+      border: 2px dashed var(--border);
+      border-radius: 16px;
+      padding: 36px 20px;
+      text-align: center;
+      background: var(--bg-elev);
+      cursor: pointer;
+      transition: all 0.18s ease;
+    }
+    .dropzone:hover, .dropzone.dragover {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+    }
+    .dropzone-icon { font-size: 2.3rem; margin-bottom: 8px; }
+    .dropzone-title { font-size: 1.05rem; font-weight: 700; }
+    .dropzone-desc { font-size: 0.86rem; color: var(--text-muted); margin-top: 6px; }
+
+    .progress-wrap {
+      margin-top: 16px;
+      display: none;
+    }
+    .progress-bar-bg {
+      height: 10px;
+      background: var(--bg-soft);
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    .progress-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #3b82f6, #10b981);
+      transition: width 0.2s ease;
+    }
+
+    /* Subtabs */
+    .subtabs {
+      display: inline-flex;
+      gap: 6px;
+      background: var(--bg-soft);
+      padding: 4px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      margin-bottom: 16px;
+    }
+    .subtab-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      padding: 7px 14px;
+      border-radius: 8px;
+      font-size: 0.88rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .subtab-btn.active {
+      background: var(--bg-card);
+      color: var(--text);
+      box-shadow: 0 2px 6px rgba(0,0,0,0.18);
+    }
+
+    /* Parsed Preview / Manage Cards */
+    .card-grid {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      margin-top: 14px;
+    }
+    .item-row {
+      display: grid;
+      grid-template-columns: 150px minmax(0, 1fr);
+      gap: 16px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      align-items: start;
+    }
+    @media (max-width: 680px) {
+      .item-row { grid-template-columns: 1fr; }
+    }
+    .item-thumb-box {
+      position: relative;
+      background: #050811;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      height: 120px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .item-thumb-box img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+    }
+    .item-thumb-badge {
+      position: absolute;
+      bottom: 6px;
+      right: 6px;
+      font-size: 0.7rem;
+      font-weight: 700;
+      background: rgba(0,0,0,0.75);
+      color: #fff;
+      padding: 2px 6px;
+      border-radius: 6px;
+    }
+
+    .chip-wrap {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+    .choice-chip {
+      border: 1px solid var(--border);
+      background: var(--bg-soft);
+      color: var(--text);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.8rem;
+      cursor: pointer;
+      transition: all 0.14s ease;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .choice-chip:hover { border-color: var(--primary); color: var(--primary); }
+    .choice-chip.selected {
+      background: var(--success-soft);
+      border-color: var(--success);
+      color: #34d399;
+      font-weight: 700;
+    }
+    [data-theme="light"] .choice-chip.selected { color: #047857; }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 200;
+      background: rgba(0, 0, 0, 0.76);
+      backdrop-filter: blur(4px);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal-box {
+      width: 100%;
+      max-width: 820px;
+      max-height: 92vh;
+      overflow-y: auto;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 20px;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.5);
+    }
+
+    /* Cropper */
+    .crop-container {
+      position: relative;
+      display: inline-block;
+      max-width: 100%;
+      background: #000;
+      border-radius: 10px;
+      overflow: hidden;
+      touch-action: none;
+      user-select: none;
+      cursor: crosshair;
+    }
+    .crop-container img {
+      display: block;
+      max-width: 100%;
+      max-height: 62vh;
+      pointer-events: none;
+    }
+    .crop-rect {
+      position: absolute;
+      border: 2px solid #38bdf8;
+      background: rgba(56, 189, 248, 0.22);
+      pointer-events: none;
+      display: none;
+    }
+
+    /* Lightbox */
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 300;
+      background: rgba(0,0,0,0.92);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      cursor: zoom-out;
+    }
+    .lightbox.open { display: flex; }
+    .lightbox img {
+      max-width: 96vw;
+      max-height: 94vh;
+      object-fit: contain;
+      border-radius: 8px;
+    }
+
+    /* Toast */
+    .toast-container {
+      position: fixed;
+      bottom: 20px;
+      right: 20px;
+      z-index: 400;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .toast {
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      border-left: 4px solid var(--primary);
+      color: var(--text);
+      padding: 12px 16px;
+      border-radius: 10px;
+      box-shadow: var(--shadow);
+      font-size: 0.9rem;
+      font-weight: 600;
+      max-width: 340px;
+      animation: fadeIn 0.2s ease;
+    }
+    .toast.success { border-left-color: var(--success); }
+    .toast.error { border-left-color: var(--danger); }
+
+    .kbd {
+      display: inline-block;
+      padding: 1px 6px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      border-radius: 5px;
+      background: var(--bg-elev);
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    .empty-state {
+      text-align: center;
+      padding: 52px 20px;
+      color: var(--text-muted);
+    }
+    .empty-state h3 {
+      color: var(--text);
+      font-size: 1.15rem;
+      margin-bottom: 8px;
+    }
+
+    .paste-photo-zone {
+      border: 2px dashed var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      text-align: center;
+      background: var(--bg-elev);
+      min-height: 130px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      cursor: pointer;
+    }
+    .paste-photo-zone:focus, .paste-photo-zone.dragover {
+      outline: none;
+      border-color: var(--primary);
+      background: var(--primary-soft);
+    }
+    .mini-gallery {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+    .mini-img-wrap {
+      position: relative;
+      width: 84px;
+      height: 68px;
+      border-radius: 8px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      background: #000;
+    }
+    .mini-img-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+    .mini-img-del {
+      position: absolute;
+      top: 2px;
+      right: 2px;
+      width: 20px;
+      height: 20px;
+      border-radius: 50%;
+      border: none;
+      background: rgba(239, 68, 68, 0.9);
+      color: #fff;
+      font-size: 12px;
+      font-weight: 800;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+    }
+    .checkbox-label {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 0.88rem;
+      cursor: pointer;
+      user-select: none;
+    }
+    .checkbox-label input { width: 16px; height: 16px; accent-color: var(--primary); }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="brand-logo">M</div>
+        <span>MedSnap Anki</span>
+        <span class="brand-sub">로컬 무비용 파싱</span>
+      </div>
+
+      <nav class="nav-tabs" aria-label="메인 메뉴">
+        <button class="nav-btn active" data-view="study">학습 <span class="badge-count" id="navDueCount">0</span></button>
+        <button class="nav-btn" data-view="import">PDF / 빠른 등록</button>
+        <button class="nav-btn" data-view="manage">카드 관리 <span class="badge-count" id="navTotalCount">0</span></button>
+        <button class="nav-btn" data-view="backup">백업 / 설정</button>
+      </nav>
+
+      <div class="top-actions">
+        <button class="btn btn-icon" id="themeToggle" title="라이트/다크 테마 전환">☀️</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- ==================== VIEW 1: STUDY ==================== -->
+    <section id="view-study" class="view active">
+      <div class="stats-grid">
+        <div class="stat-card">
+          <div class="stat-label">오늘 복습 예정</div>
+          <div class="stat-value" id="statDue" style="color: var(--primary);">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">전체 카드 (사진 포함)</div>
+          <div class="stat-value" id="statTotal">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">오늘 완료</div>
+          <div class="stat-value" id="statReviewed" style="color: var(--success);">0</div>
+        </div>
+        <div class="stat-card">
+          <div class="stat-label">병명 미입력</div>
+          <div class="stat-value" id="statUntitled" style="color: var(--warning);">0</div>
+        </div>
+      </div>
+
+      <div class="study-controls">
+        <div class="row">
+          <select id="studyDeckSelect" class="select" style="width: auto; min-width: 170px;">
+            <option value="__ALL__">전체 덱</option>
+          </select>
+          <select id="studyFilterSelect" class="select" style="width: auto;">
+            <option value="due">Anki 복습 예정 (Due)</option>
+            <option value="cram_photo">전체 사진 카드 벼락치기</option>
+            <option value="cram_all">전체 카드 벼락치기</option>
+            <option value="hard">어려움 / 오답 집중</option>
+          </select>
+          <select id="studyModeSelect" class="select" style="width: auto;">
+            <option value="photo">사진 병명 맞추기 (Anki)</option>
+            <option value="mcq">실전 객관식 모드</option>
+          </select>
+        </div>
+        <div class="row">
+          <label class="checkbox-label">
+            <input type="checkbox" id="shuffleToggle" checked />
+            랜덤 섞기
+          </label>
+          <button class="btn btn-primary btn-sm" id="btnStartSession">세션 새로고침</button>
+        </div>
+      </div>
+
+      <div id="studyStage"></div>
+    </section>
+
+    <!-- ==================== VIEW 2: IMPORT ==================== -->
+    <section id="view-import" class="view">
+      <div class="subtabs">
+        <button class="subtab-btn active" data-import-tab="pdf">PDF 통째로 자동 분류</button>
+        <button class="subtab-btn" data-import-tab="paste">텍스트 + 사진 복붙 등록</button>
+      </div>
+
+      <!-- PDF Import Panel -->
+      <div id="import-tab-pdf">
+        <div class="card-box">
+          <div class="row-between mb-2">
+            <div>
+              <h2 style="font-size: 1.15rem;">PDF 기출·강의록 일괄 파싱</h2>
+              <p style="font-size: 0.86rem; color: var(--text-muted); margin-top: 3px;">
+                브라우저 내부에서 직접 사진, 발문, 선지(①-⑤, 1)-5), 1.-5.)를 자동 분류하며 서버로 파일이 전송되지 않습니다.
+              </p>
+            </div>
+          </div>
+
+          <div class="grid-2 mb-2">
+            <div>
+              <label class="label">저장할 덱 이름 (비워두면 PDF 파일명 사용)</label>
+              <input type="text" id="pdfDeckName" class="input" placeholder="예: 이비인후과 두경부 종물 기출" />
+            </div>
+            <div style="display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; padding-bottom: 4px;">
+              <label class="checkbox-label">
+                <input type="checkbox" id="optMergeExplain" checked />
+                연속된 해설·정답 페이지 자동 병합
+              </label>
+              <label class="checkbox-label">
+                <input type="checkbox" id="optPhotoOnly" />
+                사진이 있는 문항만 추출 (텍스트 전용 문항 제외)
+              </label>
+            </div>
+          </div>
+
+          <div class="dropzone" id="pdfDropzone">
+            <div class="dropzone-icon">📄</div>
+            <div class="dropzone-title">PDF 파일을 여기로 드래그하거나 클릭해서 선택하세요</div>
+            <div class="dropzone-desc">여러 장의 임상 사진과 객관식 문제가 섞인 기출 PDF도 한 번에 처리합니다.</div>
+            <input type="file" id="pdfFileInput" accept="application/pdf,.pdf" multiple style="display: none;" />
+          </div>
+
+          <div class="progress-wrap" id="pdfProgressWrap">
+            <div class="row-between mb-1">
+              <span id="pdfProgressText" style="font-size: 0.86rem; font-weight: 600;">PDF 분석 준비 중...</span>
+              <span id="pdfProgressPct" style="font-size: 0.84rem; color: var(--text-muted);">0%</span>
+            </div>
+            <div class="progress-bar-bg">
+              <div class="progress-bar-fill" id="pdfProgressBar"></div>
+            </div>
+          </div>
+        </div>
+
+        <div id="pdfPreviewArea" style="display: none;" class="mt-3">
+          <div class="card-box">
+            <div class="row-between">
+              <div>
+                <h3 style="font-size: 1.05rem;">파싱 결과 미리보기 (<span id="previewCount">0</span>개 카드)</h3>
+                <p style="font-size: 0.84rem; color: var(--text-muted); margin-top: 2px;">
+                  선지 칩을 클릭하면 1클릭으로 병명/정답이 채워집니다. 사진이 누락된 경우 "슬라이드 자르기"로 바로 추출하세요.
+                </p>
+              </div>
+              <div class="row">
+                <button class="btn btn-ghost btn-sm" id="btnCancelPreview">초기화</button>
+                <button class="btn btn-success" id="btnSaveParsed">선택한 카드 덱에 저장</button>
+              </div>
+            </div>
+            <div class="card-grid" id="pdfPreviewList"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Quick Copy-Paste Panel -->
+      <div id="import-tab-paste" style="display: none;">
+        <div class="card-box">
+          <h2 style="font-size: 1.15rem;">텍스트·사진 복붙 빠른 등록</h2>
+          <p style="font-size: 0.86rem; color: var(--text-muted); margin-top: 3px; margin-bottom: 14px;">
+            문제를 그대로 붙여넣으면 발문과 선지가 자동 분류됩니다. 사진은 <span class="kbd">Win+Shift+S</span> 캡처 후 아래 영역이나 아무 곳에서나 <span class="kbd">Ctrl+V</span>로 바로 붙이세요.
+          </p>
+
+          <div class="grid-2">
+            <div>
+              <div class="mb-2">
+                <label class="label">저장할 덱 이름</label>
+                <input type="text" id="pasteDeckName" class="input" list="deckSuggestions" placeholder="예: 피부과 사진 정리" />
+                <datalist id="deckSuggestions"></datalist>
+              </div>
+
+              <div class="mb-2">
+                <label class="label">문제 원문 붙여넣기 (자동 분류)</label>
+                <textarea id="pasteRawText" class="textarea" style="min-height: 170px;" placeholder="예:&#10;50세 남성이 오른쪽 귀밑 부위에 1년 전부터 종괴가 있었다...&#10;1. 다형성 선종 (Pleomorphic adenoma)&#10;2. 점액표피암 (Mucoepidermoid carcinoma)&#10;..."></textarea>
+              </div>
+
+              <div>
+                <label class="label">임상 사진 첨부 (클릭 후 Ctrl+V 또는 드래그)</label>
+                <div class="paste-photo-zone" id="pastePhotoZone" tabindex="0">
+                  <div style="font-size: 1.4rem;">🖼️</div>
+                  <div style="font-size: 0.88rem; font-weight: 600;">클립보드 이미지 Ctrl+V 붙여넣기 또는 파일 선택</div>
+                  <div style="font-size: 0.78rem; color: var(--text-muted);">여러 장을 연속으로 붙여넣을 수 있습니다</div>
+                  <input type="file" id="pastePhotoInput" accept="image/*" multiple style="display: none;" />
+                </div>
+                <div class="mini-gallery" id="pasteGallery"></div>
+              </div>
+            </div>
+
+            <div>
+              <div class="mb-2">
+                <label class="label">자동 분류된 발문</label>
+                <textarea id="parsedStemInput" class="textarea" style="min-height: 92px;"></textarea>
+              </div>
+
+              <div class="mb-2">
+                <label class="label">자동 분류된 선지 (클릭하여 병명/정답 자동 입력)</label>
+                <div class="chip-wrap" id="parsedChoiceChips">
+                  <span style="font-size: 0.82rem; color: var(--text-muted);">왼쪽에 문제를 붙여넣으면 선지가 여기에 표시됩니다.</span>
+                </div>
+              </div>
+
+              <div class="mb-2">
+                <label class="label">정답 / 병명 (뒷면 핵심 텍스트)</label>
+                <input type="text" id="parsedAnswerInput" class="input" placeholder="예: 구강 편평태선 (Oral lichen planus)" />
+              </div>
+
+              <div class="mb-2">
+                <label class="label">해설 / 감별 포인트 (선택)</label>
+                <textarea id="parsedExplainInput" class="textarea" style="min-height: 85px;" placeholder="핵심 감별 소견, 치료 원칙 등을 적어두세요."></textarea>
+              </div>
+
+              <div class="row-between mt-2">
+                <span style="font-size: 0.8rem; color: var(--text-muted);">단축키: <span class="kbd">Ctrl+Enter</span> 즉시 저장</span>
+                <div class="row">
+                  <button class="btn btn-ghost btn-sm" id="btnClearPaste">비우기</button>
+                  <button class="btn btn-primary" id="btnSavePasteCard">카드 추가</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 3: MANAGE ==================== -->
+    <section id="view-manage" class="view">
+      <div class="card-box">
+        <div class="row-between mb-2">
+          <div class="row">
+            <select id="manageDeckSelect" class="select" style="width: auto; min-width: 170px;">
+              <option value="__ALL__">전체 덱</option>
+            </select>
+            <select id="manageStatusFilter" class="select" style="width: auto;">
+              <option value="all">전체 카드</option>
+              <option value="untitled">병명 미입력만</option>
+              <option value="with_photo">사진 있는 카드만</option>
+              <option value="no_photo">사진 없는 카드만</option>
+            </select>
+            <input type="text" id="manageSearch" class="input" style="width: 220px;" placeholder="병명·발문·선지 검색..." />
+          </div>
+          <div class="row">
+            <button class="btn btn-danger btn-sm" id="btnDeleteDeck">선택 덱 삭제</button>
+          </div>
+        </div>
+        <div id="manageList" class="card-grid"></div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 4: BACKUP / SETTINGS ==================== -->
+    <section id="view-backup" class="view">
+      <div class="grid-2">
+        <div class="card-box">
+          <h3 style="font-size: 1.05rem;">기기 간 이동 (JSON 백업 / 불러오기)</h3>
+          <p style="font-size: 0.86rem; color: var(--text-muted); margin-top: 6px; margin-bottom: 16px;">
+            사진과 Anki 복습 진도는 현재 브라우저의 IndexedDB에 안전하게 저장됩니다. PC에서 만든 카드를 태블릿이나 스마트폰으로 옮길 때 JSON 파일로 내보내고 불러오세요.
+          </p>
+          <div class="row">
+            <button class="btn btn-primary" id="btnExportJson">전체 데이터 백업 (.json)</button>
+            <button class="btn" id="btnImportJsonTrigger">백업 파일 불러오기</button>
+            <input type="file" id="importJsonInput" accept="application/json,.json" style="display: none;" />
+          </div>
+          <hr style="border: none; border-top: 1px solid var(--border); margin: 18px 0;" />
+          <h4 style="font-size: 0.94rem; margin-bottom: 6px;">Anki용 텍스트(TSV) 내보내기</h4>
+          <p style="font-size: 0.82rem; color: var(--text-muted); margin-bottom: 12px;">
+            발문, 선지, 병명, 해설 텍스트를 탭 구분(.tsv) 파일로 내려받아 Anki 데스크톱에서 임포트할 수 있습니다.
+          </p>
+          <button class="btn btn-sm" id="btnExportTsv">텍스트 카드 내보내기 (.tsv)</button>
+        </div>
+
+        <div class="card-box">
+          <h3 style="font-size: 1.05rem;">테스트 샘플 & 데이터 관리</h3>
+          <p style="font-size: 0.86rem; color: var(--text-muted); margin-top: 6px; margin-bottom: 16px;">
+            PDF를 올리기 전에 학습 흐름을 먼저 확인해 보고 싶다면 의학 증례 샘플 카드를 불러와 테스트할 수 있습니다.
+          </p>
+          <div class="row mb-2">
+            <button class="btn btn-success btn-sm" id="btnLoadDemo">샘플 데모 카드 3장 추가</button>
+            <button class="btn btn-sm" id="btnResetProgress">복습 진도만 초기화</button>
+          </div>
+          <hr style="border: none; border-top: 1px solid var(--border); margin: 18px 0;" />
+          <div class="row-between">
+            <div>
+              <div style="font-size: 0.9rem; font-weight: 700; color: var(--danger);">전체 데이터 삭제</div>
+              <div style="font-size: 0.8rem; color: var(--text-muted);">저장된 모든 덱과 카드, 이미지를 삭제합니다.</div>
+            </div>
+            <button class="btn btn-danger btn-sm" id="btnWipeAll">전체 초기화</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="card-box mt-3">
+        <h3 style="font-size: 1.02rem; margin-bottom: 10px;">키보드 단축키 안내 (PC / 태블릿 키보드)</h3>
+        <div class="row" style="gap: 16px; font-size: 0.88rem; color: var(--text-muted);">
+          <span><span class="kbd">Space</span> 정답 공개</span>
+          <span><span class="kbd">H</span> 발문 힌트 토글</span>
+          <span><span class="kbd">C</span> 선지 힌트 토글</span>
+          <span><span class="kbd">1</span> 다시(Again)</span>
+          <span><span class="kbd">2</span> 어려움(Hard)</span>
+          <span><span class="kbd">3</span> 보통(Good)</span>
+          <span><span class="kbd">4</span> 쉬움(Easy)</span>
+          <span><span class="kbd">←</span> / <span class="kbd">→</span> 여러 사진 전환</span>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ==================== EDIT MODAL ==================== -->
+  <div class="modal-backdrop" id="editModal">
+    <div class="modal-box">
+      <div class="row-between mb-2">
+        <h3 style="font-size: 1.1rem;">카드 편집</h3>
+        <button class="btn btn-ghost btn-sm" id="closeEditModal">닫기 ✕</button>
+      </div>
+      <input type="hidden" id="editCardId" />
+      <div class="grid-2">
+        <div>
+          <div class="mb-2">
+            <label class="label">덱 이름</label>
+            <input type="text" id="editDeck" class="input" list="deckSuggestions" />
+          </div>
+          <div class="mb-2">
+            <label class="label">정답 / 병명</label>
+            <input type="text" id="editAnswer" class="input" placeholder="병명 입력" />
+          </div>
+          <div class="mb-2">
+            <label class="label">선지 (줄바꿈으로 구분)</label>
+            <textarea id="editChoices" class="textarea" style="min-height: 115px;"></textarea>
+          </div>
+          <div>
+            <label class="label">선지 1클릭 정답 지정</label>
+            <div class="chip-wrap" id="editChoiceChips"></div>
+          </div>
+        </div>
+        <div>
+          <div class="mb-2">
+            <label class="label">발문 (임상 증례)</label>
+            <textarea id="editStem" class="textarea" style="min-height: 105px;"></textarea>
+          </div>
+          <div class="mb-2">
+            <label class="label">해설 / 감별 포인트</label>
+            <textarea id="editExplain" class="textarea" style="min-height: 95px;"></textarea>
+          </div>
+          <div>
+            <div class="row-between mb-1">
+              <label class="label" style="margin-bottom: 0;">첨부 사진 (모달에서 Ctrl+V 가능)</label>
+              <div class="row">
+                <button class="btn btn-sm" id="editAddPhotoBtn">+ 파일 추가</button>
+                <button class="btn btn-sm" id="editCropSlideBtn" style="display: none;">✂️ 슬라이드 자르기</button>
+                <input type="file" id="editPhotoInput" accept="image/*" multiple style="display: none;" />
+              </div>
+            </div>
+            <div class="mini-gallery" id="editGallery"></div>
+          </div>
+        </div>
+      </div>
+      <div class="row-between mt-3">
+        <button class="btn btn-danger btn-sm" id="editDeleteBtn">이 카드 삭제</button>
+        <div class="row">
+          <button class="btn btn-ghost" id="cancelEditBtn">취소</button>
+          <button class="btn btn-primary" id="saveEditBtn">변경사항 저장</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== CROP MODAL ==================== -->
+  <div class="modal-backdrop" id="cropModal">
+    <div class="modal-box" style="max-width: 900px;">
+      <div class="row-between mb-2">
+        <div>
+          <h3 style="font-size: 1.08rem;">원본 슬라이드에서 사진 자르기</h3>
+          <p style="font-size: 0.82rem; color: var(--text-muted);">원하는 임상 사진 영역을 마우스나 터치로 드래그하세요.</p>
+        </div>
+        <button class="btn btn-ghost btn-sm" id="closeCropModal">닫기 ✕</button>
+      </div>
+      <div style="text-align: center;">
+        <div class="crop-container" id="cropContainer">
+          <img id="cropSourceImg" alt="원본 슬라이드" />
+          <div class="crop-rect" id="cropRect"></div>
+        </div>
+      </div>
+      <div class="row-between mt-3">
+        <span id="cropDims" style="font-size: 0.82rem; color: var(--text-muted);">영역을 드래그해 선택하세요</span>
+        <div class="row">
+          <button class="btn btn-ghost" id="cancelCropBtn">취소</button>
+          <button class="btn btn-primary" id="confirmCropBtn" disabled>이 영역 사진으로 추가</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== LIGHTBOX ==================== -->
+  <div class="lightbox" id="lightbox">
+    <img id="lightboxImg" alt="확대 이미지" />
+  </div>
+
+  <!-- ==================== TOASTS ==================== -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script>
+    /* ============================================================
+       1. INITIALIZATION & PDF.JS WORKER CONFIG
+    ============================================================ */
+    if (window.pdfjsLib) {
+      pdfjsLib.GlobalWorkerOptions.workerSrc =
+        'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    }
+
+    const DB_NAME = 'MedSnapAnkiDB';
+    const DB_VERSION = 1;
+    const STORE_CARDS = 'cards';
+    const STORE_META = 'meta';
+
+    let db = null;
+    let allCards = [];
+    let reviewedTodayCount = 0;
+
+    // Study session state
+    let studyQueue = [];
+    let currentCard = null;
+    let currentImgIdx = 0;
+    let showStemHint = false;
+    let showChoiceHint = false;
+    let isRevealed = false;
+    let selectedMcqIdx = null;
+
+    // Import / Preview state
+    let parsedPreviewCards = [];
+    let pasteImages = [];
+
+    // Edit modal state
+    let editImages = [];
+    let editPageImage = null;
+
+    // Cropper state
+    let cropCallback = null;
+    let cropState = { dragging: false, startX: 0, startY: 0, x: 0, y: 0, w: 0, h: 0 };
+
+    /* ============================================================
+       2. INDEXEDDB WRAPPER
+    ============================================================ */
+    function openDB() {
+      return new Promise((resolve, reject) => {
+        const req = indexedDB.open(DB_NAME, DB_VERSION);
+        req.onupgradeneeded = (e) => {
+          const d = e.target.result;
+          if (!d.objectStoreNames.contains(STORE_CARDS)) {
+            d.createObjectStore(STORE_CARDS, { keyPath: 'id' });
+          }
+          if (!d.objectStoreNames.contains(STORE_META)) {
+            d.createObjectStore(STORE_META, { keyPath: 'key' });
+          }
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    function dbGetAllCards() {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_CARDS, 'readonly');
+        const req = tx.objectStore(STORE_CARDS).getAll();
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => reject(req.error);
+      });
+    }
+
+    function dbPutCard(card) {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_CARDS, 'readwrite');
+        tx.objectStore(STORE_CARDS).put(card);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    function dbPutManyCards(cards) {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_CARDS, 'readwrite');
+        const store = tx.objectStore(STORE_CARDS);
+        for (const c of cards) store.put(c);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    function dbDeleteCard(id) {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction(STORE_CARDS, 'readwrite');
+        tx.objectStore(STORE_CARDS).delete(id);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    function dbClearAll() {
+      return new Promise((resolve, reject) => {
+        const tx = db.transaction([STORE_CARDS, STORE_META], 'readwrite');
+        tx.objectStore(STORE_CARDS).clear();
+        tx.objectStore(STORE_META).clear();
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    }
+
+    function dbGetMeta(key) {
+      return new Promise((resolve) => {
+        const tx = db.transaction(STORE_META, 'readonly');
+        const req = tx.objectStore(STORE_META).get(key);
+        req.onsuccess = () => resolve(req.result ? req.result.value : null);
+        req.onerror = () => resolve(null);
+      });
+    }
+
+    function dbSetMeta(key, value) {
+      return new Promise((resolve) => {
+        const tx = db.transaction(STORE_META, 'readwrite');
+        tx.objectStore(STORE_META).put({ key, value });
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => resolve();
+      });
+    }
+
+    /* ============================================================
+       3. UTILITIES
+    ============================================================ */
+    function uid() {
+      return 'c_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 8);
+    }
+
+    function todayKey() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    function escapeHtml(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function showToast(msg, type = 'info') {
+      const el = document.createElement('div');
+      el.className = `toast ${type}`;
+      el.textContent = msg;
+      document.getElementById('toastContainer').appendChild(el);
+      setTimeout(() => el.remove(), 3200);
+    }
+
+    function compressImageDataUrl(dataUrl, maxDim = 1150, quality = 0.84) {
+      return new Promise((resolve) => {
+        const img = new Image();
+        img.onload = () => {
+          let w = img.width;
+          let h = img.height;
+          if (w > maxDim || h > maxDim) {
+            if (w >= h) {
+              h = Math.round((h * maxDim) / w);
+              w = maxDim;
+            } else {
+              w = Math.round((w * maxDim) / h);
+              h = maxDim;
+            }
+          }
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, w, h);
+          ctx.drawImage(img, 0, 0, w, h);
+          resolve(canvas.toDataURL('image/jpeg', quality));
+        };
+        img.onerror = () => resolve(dataUrl);
+        img.src = dataUrl;
+      });
+    }
+
+    function fileToCompressedDataUrl(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = async () => {
+          const out = await compressImageDataUrl(reader.result);
+          resolve(out);
+        };
+        reader.onerror = reject;
+        reader.readAsDataURL(file);
+      });
+    }
+
+    function createEmptyCard(partial = {}) {
+      return {
+        id: uid(),
+        deck: partial.deck || '기본 덱',
+        stem: partial.stem || '',
+        choices: Array.isArray(partial.choices) ? partial.choices : [],
+        answer: partial.answer || '',
+        answerChoiceIndex: typeof partial.answerChoiceIndex === 'number' ? partial.answerChoiceIndex : -1,
+        explanation: partial.explanation || '',
+        images: Array.isArray(partial.images) ? partial.images : [],
+        pageImage: partial.pageImage || null,
+        sourcePage: partial.sourcePage || null,
+        createdAt: Date.now(),
+        srs: {
+          interval: 0,
+          ease: 2.5,
+          reps: 0,
+          lapses: 0,
+          due: Date.now(),
+          lastRated: null
+        }
+      };
+    }
+
+    /* ============================================================
+       4. SM-2 SPACED REPETITION ENGINE
+    ============================================================ */
+    function previewIntervalLabel(card, quality) {
+      const s = card.srs || { interval: 0, ease: 2.5, reps: 0 };
+      if (quality === 1) return '1분 후 (재출제)';
+      if (quality === 2) {
+        const d = s.reps === 0 ? 0.5 : Math.max(1, Math.round(s.interval * 1.2));
+        return d < 1 ? '12시간' : `${d}일`;
+      }
+      if (quality === 3) {
+        if (s.reps === 0) return '1일';
+        if (s.reps === 1) return '4일';
+        return `${Math.max(1, Math.round(s.interval * s.ease))}일`;
+      }
+      if (quality === 4) {
+        if (s.reps === 0) return '4일';
+        return `${Math.max(2, Math.round(s.interval * s.ease * 1.3))}일`;
+      }
+      return '';
+    }
+
+    function applySrsRating(card, quality) {
+      const s = card.srs || { interval: 0, ease: 2.5, reps: 0, lapses: 0, due: Date.now() };
+      const DAY = 24 * 60 * 60 * 1000;
+      const now = Date.now();
+
+      if (quality === 1) {
+        // Again
+        s.reps = 0;
+        s.lapses = (s.lapses || 0) + 1;
+        s.interval = 0;
+        s.ease = Math.max(1.3, s.ease - 0.2);
+        s.due = now + 60 * 1000;
+      } else if (quality === 2) {
+        // Hard
+        if (s.reps === 0) {
+          s.interval = 0.5;
+          s.reps = 1;
+        } else {
+          s.interval = Math.max(1, Math.round(s.interval * 1.2));
+          s.reps += 1;
+        }
+        s.ease = Math.max(1.3, s.ease - 0.15);
+        s.due = now + s.interval * DAY;
+      } else if (quality === 3) {
+        // Good
+        if (s.reps === 0) s.interval = 1;
+        else if (s.reps === 1) s.interval = 4;
+        else s.interval = Math.max(1, Math.round(s.interval * s.ease));
+        s.reps += 1;
+        s.due = now + s.interval * DAY;
+      } else if (quality === 4) {
+        // Easy
+        if (s.reps === 0) s.interval = 4;
+        else s.interval = Math.max(2, Math.round(s.interval * s.ease * 1.3));
+        s.reps += 1;
+        s.ease = Math.min(3.2, s.ease + 0.15);
+        s.due = now + s.interval * DAY;
+      }
+      s.lastRated = quality;
+      card.srs = s;
+      return card;
+    }
+
+    /* ============================================================
+       5. KOREAN MEDICAL MCQ PARSER (발문 / 선지 / 해설 자동 분류)
+    ============================================================ */
+    const CIRCLED_NUMS = ['①', '②', '③', '④', '⑤'];
+
+    function cleanChoiceText(t) {
+      return t
+        .replace(/^\s*(?:[①②③④⑤]|[1-5][.)])\s*/, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+    }
+
+    function parseQuestionText(raw) {
+      const normalized = String(raw || '')
+        .replace(/\r\n/g, '\n')
+        .replace(/\u00a0/g, ' ')
+        .trim();
+
+      if (!normalized) {
+        return { stem: '', choices: [], detectedDisease: '', isExplanation: false };
+      }
+
+      // Extract disease name hint from <...> or 해설 ...
+      let detectedDisease = '';
+      const angleMatch = normalized.match(/<([가-힣A-Za-z0-9\s\-()/]{2,45})>/);
+      if (angleMatch) {
+        detectedDisease = angleMatch[1].trim();
+      } else {
+        const expMatch = normalized.match(/해설\s+([가-힣A-Za-z\s]+\([A-Za-z\s\-]+\))/);
+        if (expMatch) detectedDisease = expMatch[1].trim();
+      }
+
+      // Split into lines and detect choice patterns
+      const lines = normalized.split('\n').map(l => l.trim()).filter(Boolean);
+
+      // Strategy A: Circled numbers ①-⑤ (may appear inline or at line start)
+      const hasCircled = /[①②③④⑤]/.test(normalized);
+      let stemLines = [];
+      let choices = [];
+
+      if (hasCircled) {
+        // Insert newline before any circled number so inline options split cleanly
+        const preSplit = normalized.replace(/([①②③④⑤])/g, '\n$1');
+        const cLines = preSplit.split('\n').map(l => l.trim()).filter(Boolean);
+        let inChoices = false;
+        let currentChoice = '';
+
+        for (const line of cLines) {
+          if (/^[①②③④⑤]/.test(line)) {
+            if (currentChoice) choices.push(cleanChoiceText(currentChoice));
+            inChoices = true;
+            currentChoice = line;
+          } else if (inChoices) {
+            // Stop appending if explanation block starts
+            if (/^(<|참고문헌|해설|정답)/.test(line)) {
+              if (currentChoice) {
+                choices.push(cleanChoiceText(currentChoice));
+                currentChoice = '';
+              }
+              inChoices = false;
+            } else {
+              currentChoice += ' ' + line;
+            }
+          } else {
+            stemLines.push(line);
+          }
+        }
+        if (currentChoice) choices.push(cleanChoiceText(currentChoice));
+      } else {
+        // Strategy B: 1) 2) 3) ... or 1. 2. 3. ... (also tolerates missing ) on 4/5 after 1)-3) found)
+        let inChoices = false;
+        let expectedNum = 1;
+        let currentChoice = '';
+
+        for (let i = 0; i < lines.length; i++) {
+          const line = lines[i];
+          const strictMatch = line.match(/^([1-5])[.)]\s*(.*)$/);
+          const looseMatch =
+            inChoices && expectedNum >= 4
+              ? line.match(new RegExp(`^(${expectedNum})\\s+(.+)$`))
+              : null;
+
+          const m = strictMatch || looseMatch;
+          if (m && (parseInt(m[1], 10) === expectedNum || (inChoices && parseInt(m[1], 10) <= 5))) {
+            const num = parseInt(m[1], 10);
+            if (num === 1 || inChoices) {
+              if (currentChoice) choices.push(cleanChoiceText(currentChoice));
+              inChoices = true;
+              expectedNum = num + 1;
+              currentChoice = m[2] ? `${num}) ${m[2]}` : `${num})`;
+              continue;
+            }
+          }
+
+          if (inChoices) {
+            if (/^(<|참고문헌|해설|정답)/.test(line)) {
+              if (currentChoice) {
+                choices.push(cleanChoiceText(currentChoice));
+                currentChoice = '';
+              }
+              inChoices = false;
+            } else {
+              currentChoice += (currentChoice.endsWith(')') ? ' ' : ' ') + line;
+            }
+          } else {
+            stemLines.push(line);
+          }
+        }
+        if (currentChoice) choices.push(cleanChoiceText(currentChoice));
+      }
+
+      // Clean trailing stray question-number artifact like "무엇일까?1"
+      let stem = stemLines.join('\n').replace(/([?.])\s*1\s*$/, '$1').trim();
+      // If only 1 fake choice detected, treat as normal text
+      if (choices.length < 2) {
+        stem = normalized;
+        choices = [];
+      }
+
+      const isExplanation =
+        /(해설|참고문헌|->|Tx\s*\(|<[가-힣A-Za-z\s]+>)/.test(normalized) ||
+        lines.some(l => /^:\s*/.test(l));
+
+      return { stem, choices, detectedDisease, isExplanation };
+    }
+
+    function textSimilarityPrefix(a, b) {
+      const ca = String(a || '').replace(/\s+/g, '').slice(0, 45);
+      const cb = String(b || '').replace(/\s+/g, '').slice(0, 45);
+      if (ca.length < 15 || cb.length < 15) return 0;
+      let match = 0;
+      const len = Math.min(ca.length, cb.length);
+      for (let i = 0; i < len; i++) {
+        if (ca[i] === cb[i]) match++;
+      }
+      return match / len;
+    }
+
+    /* ============================================================
+       6. PDF.JS PARSING & IMAGE EXTRACTION
+    ============================================================ */
+    async function loadPdfDocument(arrayBuffer) {
+      if (!window.pdfjsLib) {
+        throw new Error('PDF.js 라이브러리를 불러오지 못했습니다. 인터넷 연결을 확인해 주세요.');
+      }
+      try {
+        return await pdfjsLib.getDocument({ data: arrayBuffer.slice(0) }).promise;
+      } catch (err) {
+        console.warn('PDF Worker fallback:', err);
+        return await pdfjsLib.getDocument({ data: arrayBuffer.slice(0), disableWorker: true }).promise;
+      }
+    }
+
+    async function extractStructuredText(page) {
+      const tc = await page.getTextContent();
+      const items = tc.items.filter(it => typeof it.str === 'string' && it.str.length > 0);
+      if (!items.length) return '';
+
+      // Group items by Y coordinate (PDF Y grows upwards) using font-size-relative tolerance
+      const rows = [];
+      for (let idx = 0; idx < items.length; idx++) {
+        const it = items[idx];
+        const x = it.transform[4];
+        const y = it.transform[5];
+        const fontSize = Math.max(
+          Math.hypot(it.transform[0], it.transform[1]),
+          Math.hypot(it.transform[2], it.transform[3])
+        ) || 10;
+
+        let row = rows.find(r => Math.abs(r.y - y) <= Math.max(1.5, Math.min(r.h, fontSize) * 0.42));
+        if (!row) {
+          row = { y, h: fontSize, items: [] };
+          rows.push(row);
+        } else {
+          row.h = Math.max(row.h, fontSize);
+        }
+        row.items.push({
+          x,
+          y,
+          str: it.str.replace(/[\u00a0\t]+/g, ' '),
+          width: it.width || 0,
+          fontSize,
+          order: idx
+        });
+      }
+
+      rows.sort((a, b) => b.y - a.y);
+
+      const lines = rows.map(row => {
+        row.items.sort((a, b) => (Math.abs(a.x - b.x) < 0.25 ? a.order - b.order : a.x - b.x));
+        let line = '';
+        let prevEnd = null;
+        let prevFontSize = null;
+
+        for (const it of row.items) {
+          // Preserve standalone space tokens emitted by Korean PPT/PDF exports
+          if (/^ +$/.test(it.str)) {
+            if (line.length > 0 && !line.endsWith(' ')) {
+              line += ' ';
+            }
+            if (it.width > 0) {
+              prevEnd = prevEnd === null ? it.x + it.width : Math.max(prevEnd, it.x + it.width);
+            }
+            continue;
+          }
+
+          const refSize = prevFontSize ? Math.min(prevFontSize, it.fontSize) : it.fontSize;
+          const spaceGap = Math.max(0.8, refSize * 0.17);
+
+          if (
+            prevEnd !== null &&
+            it.x - prevEnd > spaceGap &&
+            !line.endsWith(' ') &&
+            !it.str.startsWith(' ')
+          ) {
+            line += ' ';
+          }
+
+          line += it.str;
+          const itemEnd = it.x + it.width;
+          prevEnd = prevEnd === null ? itemEnd : Math.max(prevEnd, itemEnd);
+          prevFontSize = it.fontSize;
+        }
+
+        return line.replace(/ {2,}/g, ' ').trim();
+      });
+
+      return lines.filter(Boolean).join('\n');
+    }
+
+    function imageObjToDataUrl(imgObj) {
+      if (!imgObj) return null;
+      const w = imgObj.width;
+      const h = imgObj.height;
+      if (!w || !h || w < 85 || h < 85) return null;
+      const aspect = w / h;
+      if (aspect > 7 || aspect < 0.14) return null;
+
+      const maxDim = 1100;
+      let outW = w;
+      let outH = h;
+      if (outW > maxDim || outH > maxDim) {
+        if (outW >= outH) {
+          outH = Math.round((outH * maxDim) / outW);
+          outW = maxDim;
+        } else {
+          outW = Math.round((outW * maxDim) / outH);
+          outH = maxDim;
+        }
+      }
+
+      const srcCanvas = document.createElement('canvas');
+      srcCanvas.width = w;
+      srcCanvas.height = h;
+      const sctx = srcCanvas.getContext('2d');
+
+      if (imgObj.bitmap) {
+        sctx.drawImage(imgObj.bitmap, 0, 0);
+      } else if (imgObj instanceof HTMLImageElement || imgObj instanceof HTMLCanvasElement) {
+        sctx.drawImage(imgObj, 0, 0);
+      } else if (imgObj.data) {
+        const data = imgObj.data;
+        const imgData = sctx.createImageData(w, h);
+        const dest = imgData.data;
+        const pixels = w * h;
+
+        if (data.length === pixels * 4) {
+          dest.set(data);
+        } else if (data.length === pixels * 3) {
+          for (let i = 0, j = 0; i < data.length; i += 3, j += 4) {
+            dest[j] = data[i];
+            dest[j + 1] = data[i + 1];
+            dest[j + 2] = data[i + 2];
+            dest[j + 3] = 255;
+          }
+        } else if (data.length === pixels) {
+          for (let i = 0, j = 0; i < data.length; i++, j += 4) {
+            const v = data[i];
+            dest[j] = v;
+            dest[j + 1] = v;
+            dest[j + 2] = v;
+            dest[j + 3] = 255;
+          }
+        } else {
+          return null;
+        }
+        sctx.putImageData(imgData, 0, 0);
+      } else {
+        return null;
+      }
+
+      // Skip nearly solid-white or solid-black empty images
+      try {
+        const sample = sctx.getImageData(0, 0, Math.min(w, 60), Math.min(h, 60)).data;
+        let minLum = 255, maxLum = 0;
+        for (let i = 0; i < sample.length; i += 16) {
+          const lum = 0.299 * sample[i] + 0.587 * sample[i + 1] + 0.114 * sample[i + 2];
+          if (lum < minLum) minLum = lum;
+          if (lum > maxLum) maxLum = lum;
+        }
+        if (maxLum - minLum < 12) return null;
+      } catch (_) {}
+
+      const outCanvas = document.createElement('canvas');
+      outCanvas.width = outW;
+      outCanvas.height = outH;
+      const octx = outCanvas.getContext('2d');
+      octx.fillStyle = '#ffffff';
+      octx.fillRect(0, 0, outW, outH);
+      octx.drawImage(srcCanvas, 0, 0, outW, outH);
+      return outCanvas.toDataURL('image/jpeg', 0.85);
+    }
+
+    async function extractPageImages(page) {
+      const opList = await page.getOperatorList();
+      const OPS = pdfjsLib.OPS;
+      const seen = new Set();
+      const images = [];
+
+      for (let i = 0; i < opList.fnArray.length; i++) {
+        const fn = opList.fnArray[i];
+        const args = opList.argsArray[i];
+
+        if (
+          fn === OPS.paintImageXObject ||
+          fn === OPS.paintJpegXObject ||
+          fn === OPS.paintImageXObjectRepeat
+        ) {
+          const name = args[0];
+          if (seen.has(name)) continue;
+          seen.add(name);
+          let imgObj = null;
+          try {
+            if (page.objs && page.objs.has(name)) imgObj = page.objs.get(name);
+            else if (page.commonObjs && page.commonObjs.has(name)) imgObj = page.commonObjs.get(name);
+          } catch (_) {}
+
+          const url = imageObjToDataUrl(imgObj);
+          if (url) images.push(url);
+        } else if (fn === OPS.paintInlineImageXObject) {
+          const url = imageObjToDataUrl(args[0]);
+          if (url) images.push(url);
+        }
+      }
+      return images;
+    }
+
+    async function renderPageSnapshot(page) {
+      const viewport = page.getViewport({ scale: 1.45 });
+      const canvas = document.createElement('canvas');
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+      const ctx = canvas.getContext('2d');
+      await page.render({ canvasContext: ctx, viewport }).promise;
+      return canvas.toDataURL('image/jpeg', 0.8);
+    }
+
+    async function handlePdfFiles(files) {
+      const pdfFiles = Array.from(files).filter(f => f.name.toLowerCase().endsWith('.pdf'));
+      if (!pdfFiles.length) {
+        showToast('PDF 파일만 업로드할 수 있습니다.', 'error');
+        return;
+      }
+
+      const mergeExplain = document.getElementById('optMergeExplain').checked;
+      const photoOnly = document.getElementById('optPhotoOnly').checked;
+      const customDeck = document.getElementById('pdfDeckName').value.trim();
+
+      const pWrap = document.getElementById('pdfProgressWrap');
+      const pBar = document.getElementById('pdfProgressBar');
+      const pText = document.getElementById('pdfProgressText');
+      const pPct = document.getElementById('pdfProgressPct');
+      pWrap.style.display = 'block';
+
+      const newPreviewCards = [];
+
+      try {
+        for (let fIdx = 0; fIdx < pdfFiles.length; fIdx++) {
+          const file = pdfFiles[fIdx];
+          const deckName = customDeck || file.name.replace(/\.pdf$/i, '');
+          pText.textContent = `[${file.name}] 여는 중...`;
+          pBar.style.width = '5%';
+          pPct.textContent = '5%';
+
+          const buf = await file.arrayBuffer();
+          const pdf = await loadPdfDocument(buf);
+          const totalPages = pdf.numPages;
+
+          let rawPages = [];
+          for (let p = 1; p <= totalPages; p++) {
+            const pct = Math.round((p / totalPages) * 100);
+            pText.textContent = `[${file.name}] ${p} / ${totalPages} 페이지 사진·텍스트 추출 중...`;
+            pBar.style.width = `${pct}%`;
+            pPct.textContent = `${pct}%`;
+
+            const page = await pdf.getPage(p);
+            const pageImage = await renderPageSnapshot(page);
+            const text = await extractStructuredText(page);
+            const images = await extractPageImages(page);
+
+            // Skip completely empty pages (no text and no extracted images)
+            if (!text.trim() && images.length === 0) continue;
+
+            const parsed = parseQuestionText(text);
+            rawPages.push({
+              pageNum: p,
+              rawText: text,
+              pageImage,
+              images,
+              ...parsed
+            });
+          }
+
+          // Group pages into cards (merge consecutive answer/explanation slides)
+          const fileCards = [];
+          for (const pg of rawPages) {
+            const prev = fileCards.length ? fileCards[fileCards.length - 1] : null;
+            let merged = false;
+
+            if (mergeExplain && prev) {
+              const sameStem = textSimilarityPrefix(prev.stem, pg.stem) >= 0.58;
+              const isShortAnswerAfterOpenQ =
+                prev.choices.length === 0 &&
+                pg.choices.length === 0 &&
+                prev.stem.length > 30 &&
+                pg.rawText.length > 0 &&
+                pg.rawText.length < 160 &&
+                !pg.rawText.includes('?');
+
+              if (sameStem || (pg.isExplanation && prev.choices.length > 0 && pg.choices.length === 0) || isShortAnswerAfterOpenQ) {
+                // Merge into prev card as explanation / answer
+                prev.explanation = prev.explanation
+                  ? prev.explanation + '\n\n' + pg.rawText
+                  : pg.rawText;
+
+                if (!prev.answer) {
+                  if (pg.detectedDisease) prev.answer = pg.detectedDisease;
+                  else if (isShortAnswerAfterOpenQ) prev.answer = pg.rawText.replace(/\s+/g, ' ').trim();
+                }
+
+                // Append newly appearing images (avoid exact duplicate length)
+                for (const img of pg.images) {
+                  if (!prev.images.some(existing => Math.abs(existing.length - img.length) < 60)) {
+                    prev.images.push(img);
+                  }
+                }
+                if (!prev.pageImage) prev.pageImage = pg.pageImage;
+                merged = true;
+              }
+            }
+
+            if (!merged) {
+              fileCards.push({
+                _include: true,
+                deck: deckName,
+                stem: pg.stem,
+                choices: pg.choices,
+                answer: pg.detectedDisease || '',
+                answerChoiceIndex: -1,
+                explanation: '',
+                images: pg.images,
+                pageImage: pg.pageImage,
+                sourcePage: pg.pageNum
+              });
+            }
+          }
+
+          for (const c of fileCards) {
+            if (photoOnly && c.images.length === 0) continue;
+            newPreviewCards.push(c);
+          }
+        }
+
+        parsedPreviewCards = newPreviewCards;
+        renderPdfPreview();
+        showToast(`${parsedPreviewCards.length}개 문항이 자동 분류되었습니다.`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('PDF 파싱 오류: ' + err.message, 'error');
+      } finally {
+        setTimeout(() => { pWrap.style.display = 'none'; }, 600);
+      }
+    }
+
+    function renderPdfPreview() {
+      const area = document.getElementById('pdfPreviewArea');
+      const list = document.getElementById('pdfPreviewList');
+      document.getElementById('previewCount').textContent = parsedPreviewCards.filter(c => c._include).length;
+
+      if (!parsedPreviewCards.length) {
+        area.style.display = 'none';
+        return;
+      }
+      area.style.display = 'block';
+
+      list.innerHTML = parsedPreviewCards
+        .map((c, idx) => {
+          const thumb = c.images[0] || c.pageImage;
+          const imgLabel = c.images.length
+            ? `사진 ${c.images.length}장`
+            : '원본 슬라이드 (추출 사진 없음)';
+          const chips = c.choices
+            .map((ch, ci) => {
+              const isSel = c.answerChoiceIndex === ci || (c.answer && c.answer === ch);
+              return `<button type="button" class="choice-chip ${isSel ? 'selected' : ''}" data-pidx="${idx}" data-cidx="${ci}">${ci + 1}. ${escapeHtml(ch)}</button>`;
+            })
+            .join('');
+
+          return `
+            <div class="item-row" style="opacity: ${c._include ? 1 : 0.45};">
+              <div>
+                <div class="item-thumb-box">
+                  ${thumb ? `<img src="${thumb}" alt="미리보기" />` : `<span style="font-size:0.8rem;color:var(--text-muted);">이미지 없음</span>`}
+                  <span class="item-thumb-badge">${imgLabel}</span>
+                </div>
+                <div class="row mt-1" style="justify-content: center;">
+                  ${c.pageImage ? `<button type="button" class="btn btn-sm" data-crop-preview="${idx}" style="width:100%;">✂️ 슬라이드 자르기</button>` : ''}
+                </div>
+              </div>
+
+              <div>
+                <div class="row-between mb-1">
+                  <div class="row">
+                    <label class="checkbox-label">
+                      <input type="checkbox" data-toggle-preview="${idx}" ${c._include ? 'checked' : ''} />
+                      <strong>p.${c.sourcePage || '-'}</strong>
+                    </label>
+                    <span class="pill ${c.images.length ? 'pill-blue' : 'pill-amber'}">${c.images.length ? '임상 사진 자동 추출' : '텍스트 중심'}</span>
+                    ${c.explanation ? `<span class="pill pill-green">해설 자동 병합됨</span>` : ''}
+                  </div>
+                </div>
+
+                <div style="font-size: 0.88rem; color: var(--text); margin-bottom: 8px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;">
+                  ${escapeHtml(c.stem || '(발문 없음)')}
+                </div>
+
+                <div class="row" style="gap: 8px;">
+                  <input type="text" class="input" style="flex: 1; padding: 7px 11px; font-size: 0.88rem;" data-preview-answer="${idx}" value="${escapeHtml(c.answer)}" placeholder="병명 / 정답 입력 (또는 아래 선지 클릭)" />
+                </div>
+
+                ${chips ? `<div class="chip-wrap">${chips}</div>` : ''}
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+    }
+
+    /* ============================================================
+       7. NAVIGATION & STATS & DECK REFRESH
+    ============================================================ */
+    function getDecks() {
+      const set = new Set(allCards.map(c => c.deck || '기본 덱'));
+      return Array.from(set).sort((a, b) => a.localeCompare(b, 'ko'));
+    }
+
+    function refreshAllUI() {
+      const now = Date.now();
+      const dueCards = allCards.filter(c => (c.srs?.due || 0) <= now);
+      const photoCards = allCards.filter(c => c.images && c.images.length > 0);
+      const untitledCards = allCards.filter(c => !c.answer || !c.answer.trim());
+
+      document.getElementById('navDueCount').textContent = dueCards.length;
+      document.getElementById('navTotalCount').textContent = allCards.length;
+      document.getElementById('statDue').textContent = dueCards.length;
+      document.getElementById('statTotal').textContent = `${allCards.length} (${photoCards.length})`;
+      document.getElementById('statReviewed').textContent = reviewedTodayCount;
+      document.getElementById('statUntitled').textContent = untitledCards.length;
+
+      const decks = getDecks();
+      const updateSelect = (id) => {
+        const sel = document.getElementById(id);
+        const cur = sel.value;
+        sel.innerHTML = `<option value="__ALL__">전체 덱 (${allCards.length})</option>` +
+          decks.map(d => {
+            const cnt = allCards.filter(c => (c.deck || '기본 덱') === d).length;
+            return `<option value="${escapeHtml(d)}">${escapeHtml(d)} (${cnt})</option>`;
+          }).join('');
+        if (decks.includes(cur)) sel.value = cur;
+      };
+      updateSelect('studyDeckSelect');
+      updateSelect('manageDeckSelect');
+
+      document.getElementById('deckSuggestions').innerHTML = decks
+        .map(d => `<option value="${escapeHtml(d)}"></option>`)
+        .join('');
+
+      renderManageList();
+    }
+
+    function switchView(viewName) {
+      document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
+      document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+      document.getElementById(`view-${viewName}`).classList.add('active');
+      document.querySelector(`.nav-btn[data-view="${viewName}"]`).classList.add('active');
+
+      if (viewName === 'study') buildStudySession();
+      if (viewName === 'manage') renderManageList();
+    }
+
+    /* ============================================================
+       8. STUDY ENGINE
+    ============================================================ */
+    function buildStudySession() {
+      const deck = document.getElementById('studyDeckSelect').value;
+      const filter = document.getElementById('studyFilterSelect').value;
+      const shuffle = document.getElementById('shuffleToggle').checked;
+      const now = Date.now();
+
+      let list = allCards.filter(c => deck === '__ALL__' || (c.deck || '기본 덱') === deck);
+
+      if (filter === 'due') {
+        list = list.filter(c => (c.srs?.due || 0) <= now);
+      } else if (filter === 'cram_photo') {
+        list = list.filter(c => c.images && c.images.length > 0);
+      } else if (filter === 'hard') {
+        list = list.filter(c => (c.srs?.lapses || 0) > 0 || c.srs?.lastRated === 1 || c.srs?.lastRated === 2);
+      }
+
+      if (shuffle) {
+        list = [...list].sort(() => Math.random() - 0.5);
+      } else {
+        list = [...list].sort((a, b) => (a.sourcePage || 0) - (b.sourcePage || 0));
+      }
+
+      studyQueue = list;
+      nextStudyCard();
+    }
+
+    function nextStudyCard() {
+      currentCard = studyQueue.length ? studyQueue[0] : null;
+      currentImgIdx = 0;
+      showStemHint = false;
+      showChoiceHint = false;
+      isRevealed = false;
+      selectedMcqIdx = null;
+      renderStudyStage();
+    }
+
+    function renderStudyStage() {
+      const stage = document.getElementById('studyStage');
+      const mode = document.getElementById('studyModeSelect').value;
+
+      if (!allCards.length) {
+        stage.innerHTML = `
+          <div class="card-box empty-state">
+            <h3>아직 등록된 카드가 없습니다</h3>
+            <p>상단의 <strong>PDF / 빠른 등록</strong> 탭에서 기출 PDF를 끌어다 놓거나, 샘플 데모 카드로 바로 체험해 보세요.</p>
+            <div class="row mt-3" style="justify-content: center;">
+              <button class="btn btn-primary" onclick="switchView('import')">PDF / 문제 등록하기</button>
+              <button class="btn" onclick="loadDemoCards()">샘플 카드 3장으로 체험</button>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      if (!currentCard) {
+        stage.innerHTML = `
+          <div class="card-box empty-state">
+            <h3>현재 조건의 복습을 모두 마쳤습니다</h3>
+            <p>다른 덱을 선택하거나 필터를 <strong>전체 사진 카드 벼락치기</strong>로 바꾸어 계속 복습할 수 있습니다.</p>
+            <div class="row mt-3" style="justify-content: center;">
+              <button class="btn btn-primary" onclick="document.getElementById('studyFilterSelect').value='cram_photo'; buildStudySession();">전체 사진 카드 벼락치기</button>
+              <button class="btn" onclick="document.getElementById('studyFilterSelect').value='cram_all'; buildStudySession();">전체 카드 벼락치기</button>
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      const imgs = currentCard.images || [];
+      const hasImgs = imgs.length > 0;
+      const activeImg = hasImgs ? imgs[Math.min(currentImgIdx, imgs.length - 1)] : null;
+      const isMcq = mode === 'mcq';
+
+      const showStem = isMcq || showStemHint || isRevealed;
+      const showChoices = (isMcq || showChoiceHint || isRevealed) && currentCard.choices && currentCard.choices.length > 0;
+
+      const photoHtml = hasImgs
+        ? `
+          <div class="photo-stage">
+            <img src="${activeImg}" alt="임상 사진" onclick="openLightbox('${activeImg}')" title="클릭하여 크게 보기" />
+            ${imgs.length > 1 ? `
+              <div class="photo-thumbs">
+                ${imgs.map((src, i) => `
+                  <img class="photo-thumb ${i === currentImgIdx ? 'active' : ''}" src="${src}" onclick="setStudyImg(${i})" alt="사진 ${i + 1}" />
+                `).join('')}
+              </div>
+            ` : ''}
+          </div>
+        `
+        : `
+          <div class="photo-stage" style="min-height: 110px; padding: 18px; background: var(--bg-soft);">
+            <div style="color: var(--text-muted); font-size: 0.9rem;">등록된 임상 사진이 없는 텍스트 문항입니다.</div>
+            ${currentCard.pageImage ? `<button class="btn btn-sm mt-1" onclick="openCropForCard('${currentCard.id}')">✂️ 원본 슬라이드에서 사진 자르기</button>` : ''}
+          </div>
+        `;
+
+      const choicesHtml = showChoices
+        ? `
+          <div class="hint-panel">
+            <div class="hint-title">객관식 선지</div>
+            <div class="choice-list">
+              ${currentCard.choices.map((ch, idx) => {
+                let cls = 'choice-item';
+                if (isRevealed) {
+                  const isCorrect = currentCard.answerChoiceIndex === idx ||
+                    (currentCard.answer && ch.toLowerCase().includes(currentCard.answer.toLowerCase()) && currentCard.answer.length >= 2);
+                  if (isCorrect) cls += ' correct';
+                  else if (selectedMcqIdx === idx) cls += ' wrong';
+                } else if (selectedMcqIdx === idx) {
+                  cls += ' selected';
+                }
+                return `
+                  <button type="button" class="${cls}" onclick="selectStudyChoice(${idx})">
+                    <span class="choice-num">${idx + 1}</span>
+                    <span>${escapeHtml(ch)}</span>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        `
+        : '';
+
+      const stemHtml = showStem && currentCard.stem
+        ? `
+          <div class="hint-panel">
+            <div class="hint-title">임상 증례 / 발문</div>
+            <div>${escapeHtml(currentCard.stem)}</div>
+          </div>
+        `
+        : '';
+
+      const answerHtml = isRevealed
+        ? `
+          <div class="answer-box">
+            <div class="row-between">
+              <span class="pill pill-green">정답 / 병명</span>
+              <button class="btn btn-ghost btn-sm" onclick="openEditModal('${currentCard.id}')">✎ 병명·해설 편집</button>
+            </div>
+            <div class="answer-disease">
+              ${currentCard.answer ? escapeHtml(currentCard.answer) : '<span style="color:var(--warning); font-size:1rem;">(병명 미입력 - 오른쪽 편집 버튼이나 선지로 지정하세요)</span>'}
+            </div>
+            ${currentCard.explanation && currentCard.explanation.replace(/\s+/g, ' ').trim() !== (currentCard.answer || '').replace(/\s+/g, ' ').trim() ? `<div class="answer-exp">${escapeHtml(currentCard.explanation)}</div>` : ''}
+          </div>
+
+          <div class="rating-bar">
+            <button class="rate-btn rate-again" onclick="rateCurrentCard(1)">
+              <span class="r-title">[1] 다시</span>
+              <span class="r-sub">${previewIntervalLabel(currentCard, 1)}</span>
+            </button>
+            <button class="rate-btn rate-hard" onclick="rateCurrentCard(2)">
+              <span class="r-title">[2] 어려움</span>
+              <span class="r-sub">${previewIntervalLabel(currentCard, 2)}</span>
+            </button>
+            <button class="rate-btn rate-good" onclick="rateCurrentCard(3)">
+              <span class="r-title">[3] 보통</span>
+              <span class="r-sub">${previewIntervalLabel(currentCard, 3)}</span>
+            </button>
+            <button class="rate-btn rate-easy" onclick="rateCurrentCard(4)">
+              <span class="r-title">[4] 쉬움</span>
+              <span class="r-sub">${previewIntervalLabel(currentCard, 4)}</span>
+            </button>
+          </div>
+        `
+        : `
+          <div class="row-between mt-3">
+            <div class="row">
+              ${!isMcq && currentCard.stem ? `
+                <button class="btn btn-sm" onclick="toggleStemHint()">
+                  ${showStemHint ? '발문 숨기기' : '💡 발문 힌트 [H]'}
+                </button>
+              ` : ''}
+              ${!isMcq && currentCard.choices && currentCard.choices.length ? `
+                <button class="btn btn-sm" onclick="toggleChoiceHint()">
+                  ${showChoiceHint ? '선지 숨기기' : '📋 선지 힌트 [C]'}
+                </button>
+              ` : ''}
+            </div>
+            <button class="btn btn-primary" style="min-width: 180px; padding: 11px 20px;" onclick="revealAnswer()">
+              정답 확인 <span class="kbd" style="margin-left:6px;background:rgba(255,255,255,0.2);color:#fff;border-color:transparent;">Space</span>
+            </button>
+          </div>
+        `;
+
+      stage.innerHTML = `
+        <div class="study-card">
+          <div class="study-card-header">
+            <div class="row">
+              <span class="pill pill-blue">${escapeHtml(currentCard.deck || '기본 덱')}</span>
+              ${currentCard.sourcePage ? `<span class="pill">p.${currentCard.sourcePage}</span>` : ''}
+              <span class="pill">남은 카드 ${studyQueue.length}장</span>
+            </div>
+            <div class="row">
+              <button class="btn btn-ghost btn-sm" onclick="openEditModal('${currentCard.id}')">편집</button>
+            </div>
+          </div>
+          <div class="study-card-body">
+            ${photoHtml}
+            ${stemHtml}
+            ${choicesHtml}
+            ${answerHtml}
+          </div>
+        </div>
+      `;
+    }
+
+    window.setStudyImg = (idx) => {
+      currentImgIdx = idx;
+      renderStudyStage();
+    };
+    window.toggleStemHint = () => {
+      showStemHint = !showStemHint;
+      renderStudyStage();
+    };
+    window.toggleChoiceHint = () => {
+      showChoiceHint = !showChoiceHint;
+      renderStudyStage();
+    };
+    window.revealAnswer = () => {
+      isRevealed = true;
+      renderStudyStage();
+    };
+    window.selectStudyChoice = (idx) => {
+      selectedMcqIdx = idx;
+      if (document.getElementById('studyModeSelect').value === 'mcq') {
+        isRevealed = true;
+      }
+      renderStudyStage();
+    };
+
+    window.rateCurrentCard = async (quality) => {
+      if (!currentCard) return;
+      const rated = applySrsRating(currentCard, quality);
+      await dbPutCard(rated);
+
+      reviewedTodayCount += 1;
+      await dbSetMeta('reviewed_' + todayKey(), reviewedTodayCount);
+
+      studyQueue.shift();
+      if (quality === 1) {
+        // Re-insert into current session after 2 cards
+        const insertAt = Math.min(2, studyQueue.length);
+        studyQueue.splice(insertAt, 0, rated);
+      }
+
+      refreshAllUI();
+      nextStudyCard();
+    };
+
+    /* ============================================================
+       9. QUICK COPY-PASTE TAB LOGIC
+    ============================================================ */
+    let currentPasteChoices = [];
+    let currentPasteAnswerIdx = -1;
+
+    function updatePasteParser() {
+      const raw = document.getElementById('pasteRawText').value;
+      const parsed = parseQuestionText(raw);
+      document.getElementById('parsedStemInput').value = parsed.stem;
+      currentPasteChoices = parsed.choices;
+      currentPasteAnswerIdx = -1;
+
+      if (parsed.detectedDisease && !document.getElementById('parsedAnswerInput').value.trim()) {
+        document.getElementById('parsedAnswerInput').value = parsed.detectedDisease;
+      }
+
+      renderPasteChips();
+    }
+
+    function renderPasteChips() {
+      const wrap = document.getElementById('parsedChoiceChips');
+      if (!currentPasteChoices.length) {
+        wrap.innerHTML = `<span style="font-size: 0.82rem; color: var(--text-muted);">선지가 감지되지 않았습니다 (①-⑤, 1)-5), 1.-5. 형식 자동 인식).</span>`;
+        return;
+      }
+      wrap.innerHTML = currentPasteChoices
+        .map((ch, idx) => `
+          <button type="button" class="choice-chip ${currentPasteAnswerIdx === idx ? 'selected' : ''}" onclick="pickPasteChoice(${idx})">
+            ${idx + 1}. ${escapeHtml(ch)}
+          </button>
+        `)
+        .join('');
+    }
+
+    window.pickPasteChoice = (idx) => {
+      currentPasteAnswerIdx = idx;
+      document.getElementById('parsedAnswerInput').value = currentPasteChoices[idx];
+      renderPasteChips();
+    };
+
+    function renderPasteGallery() {
+      const gal = document.getElementById('pasteGallery');
+      gal.innerHTML = pasteImages
+        .map((src, i) => `
+          <div class="mini-img-wrap">
+            <img src="${src}" alt="첨부 ${i + 1}" onclick="openLightbox('${src}')" />
+            <button type="button" class="mini-img-del" onclick="removePasteImg(${i})">×</button>
+          </div>
+        `)
+        .join('');
+    }
+
+    window.removePasteImg = (i) => {
+      pasteImages.splice(i, 1);
+      renderPasteGallery();
+    };
+
+    async function savePasteCard() {
+      const deck = document.getElementById('pasteDeckName').value.trim() || '빠른 등록 덱';
+      const stem = document.getElementById('parsedStemInput').value.trim();
+      const answer = document.getElementById('parsedAnswerInput').value.trim();
+      const explanation = document.getElementById('parsedExplainInput').value.trim();
+
+      if (!stem && !answer && pasteImages.length === 0) {
+        showToast('사진, 발문, 병명 중 최소 하나는 입력해 주세요.', 'error');
+        return;
+      }
+
+      const card = createEmptyCard({
+        deck,
+        stem,
+        choices: [...currentPasteChoices],
+        answer,
+        answerChoiceIndex: currentPasteAnswerIdx,
+        explanation,
+        images: [...pasteImages]
+      });
+
+      allCards.unshift(card);
+      await dbPutCard(card);
+      refreshAllUI();
+
+      // Clear fields except deck name for super fast consecutive entry
+      document.getElementById('pasteRawText').value = '';
+      document.getElementById('parsedStemInput').value = '';
+      document.getElementById('parsedAnswerInput').value = '';
+      document.getElementById('parsedExplainInput').value = '';
+      currentPasteChoices = [];
+      currentPasteAnswerIdx = -1;
+      pasteImages = [];
+      renderPasteChips();
+      renderPasteGallery();
+      document.getElementById('pasteRawText').focus();
+
+      showToast(`카드가 [${deck}]에 추가되었습니다.`, 'success');
+    }
+
+    /* ============================================================
+       10. MANAGE CARDS TAB
+    ============================================================ */
+    function renderManageList() {
+      const deck = document.getElementById('manageDeckSelect').value;
+      const status = document.getElementById('manageStatusFilter').value;
+      const q = document.getElementById('manageSearch').value.trim().toLowerCase();
+
+      let list = allCards.filter(c => deck === '__ALL__' || (c.deck || '기본 덱') === deck);
+      if (status === 'untitled') list = list.filter(c => !c.answer || !c.answer.trim());
+      if (status === 'with_photo') list = list.filter(c => c.images && c.images.length > 0);
+      if (status === 'no_photo') list = list.filter(c => !c.images || c.images.length === 0);
+
+      if (q) {
+        list = list.filter(c =>
+          (c.answer || '').toLowerCase().includes(q) ||
+          (c.stem || '').toLowerCase().includes(q) ||
+          (c.explanation || '').toLowerCase().includes(q) ||
+          (c.choices || []).some(ch => ch.toLowerCase().includes(q))
+        );
+      }
+
+      const container = document.getElementById('manageList');
+      if (!list.length) {
+        container.innerHTML = `<div class="empty-state"><h3>조건에 맞는 카드가 없습니다</h3></div>`;
+        return;
+      }
+
+      container.innerHTML = list
+        .map(c => {
+          const thumb = (c.images && c.images[0]) || c.pageImage;
+          const chips = (c.choices || [])
+            .map((ch, ci) => {
+              const sel = c.answerChoiceIndex === ci || (c.answer && c.answer === ch);
+              return `<button type="button" class="choice-chip ${sel ? 'selected' : ''}" onclick="quickSetAnswer('${c.id}', ${ci})">${ci + 1}. ${escapeHtml(ch)}</button>`;
+            })
+            .join('');
+
+          return `
+            <div class="item-row">
+              <div>
+                <div class="item-thumb-box" onclick="${thumb ? `openLightbox('${thumb}')` : ''}" style="cursor: ${thumb ? 'zoom-in' : 'default'};">
+                  ${thumb ? `<img src="${thumb}" alt="카드 이미지" />` : `<span style="font-size:0.78rem;color:var(--text-muted);">사진 없음</span>`}
+                  <span class="item-thumb-badge">${c.images?.length ? `사진 ${c.images.length}장` : '사진 0'}</span>
+                </div>
+                ${c.pageImage ? `<button class="btn btn-sm mt-1" style="width:100%;" onclick="openCropForCard('${c.id}')">✂️ 슬라이드 자르기</button>` : ''}
+              </div>
+
+              <div>
+                <div class="row-between mb-1">
+                  <div class="row">
+                    <span class="pill pill-blue">${escapeHtml(c.deck || '기본 덱')}</span>
+                    ${c.sourcePage ? `<span class="pill">p.${c.sourcePage}</span>` : ''}
+                    ${c.answer ? `<span class="pill pill-green">병명 입력됨</span>` : `<span class="pill pill-amber">병명 미입력</span>`}
+                  </div>
+                  <div class="row">
+                    <button class="btn btn-sm" onclick="openEditModal('${c.id}')">상세 편집</button>
+                    <button class="btn btn-danger btn-sm" onclick="deleteCardById('${c.id}')">삭제</button>
+                  </div>
+                </div>
+
+                <div class="row mb-1">
+                  <input type="text" class="input" style="padding: 7px 11px; font-size: 0.9rem; font-weight: 700;"
+                    value="${escapeHtml(c.answer)}"
+                    placeholder="병명/정답 바로 입력 후 Enter..."
+                    onchange="inlineUpdateAnswer('${c.id}', this.value)"
+                    onkeydown="if(event.key==='Enter'){ this.blur(); }" />
+                </div>
+
+                <div style="font-size: 0.85rem; color: var(--text-muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;">
+                  ${escapeHtml(c.stem || '(발문 없음)')}
+                </div>
+
+                ${chips ? `<div class="chip-wrap">${chips}</div>` : ''}
+              </div>
+            </div>
+          `;
+        })
+        .join('');
+    }
+
+    window.quickSetAnswer = async (cardId, choiceIdx) => {
+      const c = allCards.find(x => x.id === cardId);
+      if (!c) return;
+      c.answer = c.choices[choiceIdx] || '';
+      c.answerChoiceIndex = choiceIdx;
+      await dbPutCard(c);
+      refreshAllUI();
+      showToast('병명이 지정되었습니다.', 'success');
+    };
+
+    window.inlineUpdateAnswer = async (cardId, val) => {
+      const c = allCards.find(x => x.id === cardId);
+      if (!c) return;
+      c.answer = val.trim();
+      await dbPutCard(c);
+      refreshAllUI();
+    };
+
+    window.deleteCardById = async (cardId) => {
+      if (!confirm('이 카드를 삭제할까요?')) return;
+      allCards = allCards.filter(x => x.id !== cardId);
+      await dbDeleteCard(cardId);
+      refreshAllUI();
+      showToast('카드가 삭제되었습니다.');
+    };
+
+    /* ============================================================
+       11. EDIT MODAL & IMAGE CROPPER & LIGHTBOX
+    ============================================================ */
+    window.openEditModal = (cardId) => {
+      const c = allCards.find(x => x.id === cardId);
+      if (!c) return;
+      document.getElementById('editCardId').value = c.id;
+      document.getElementById('editDeck').value = c.deck || '기본 덱';
+      document.getElementById('editAnswer').value = c.answer || '';
+      document.getElementById('editStem').value = c.stem || '';
+      document.getElementById('editExplain').value = c.explanation || '';
+      document.getElementById('editChoices').value = (c.choices || []).join('\n');
+      editImages = [...(c.images || [])];
+      editPageImage = c.pageImage || null;
+
+      document.getElementById('editCropSlideBtn').style.display = editPageImage ? 'inline-flex' : 'none';
+      renderEditGallery();
+      renderEditChoiceChips();
+      document.getElementById('editModal').classList.add('open');
+    };
+
+    function renderEditChoiceChips() {
+      const lines = document.getElementById('editChoices').value
+        .split('\n')
+        .map(s => s.trim())
+        .filter(Boolean);
+      const ans = document.getElementById('editAnswer').value.trim();
+      document.getElementById('editChoiceChips').innerHTML = lines
+        .map((ch, i) => `
+          <button type="button" class="choice-chip ${ans === ch ? 'selected' : ''}" onclick="document.getElementById('editAnswer').value = ${JSON.stringify(ch)}; renderEditChoiceChips();">
+            ${i + 1}. ${escapeHtml(ch)}
+          </button>
+        `)
+        .join('');
+    }
+
+    function renderEditGallery() {
+      document.getElementById('editGallery').innerHTML = editImages
+        .map((src, i) => `
+          <div class="mini-img-wrap">
+            <img src="${src}" alt="사진 ${i + 1}" onclick="openLightbox('${src}')" />
+            <button type="button" class="mini-img-del" onclick="editImages.splice(${i},1); renderEditGallery();">×</button>
+          </div>
+        `)
+        .join('');
+    }
+
+    function closeEditModal() {
+      document.getElementById('editModal').classList.remove('open');
+    }
+
+    // Cropper
+    function openCropper(pageImgDataUrl, onCropped) {
+      cropCallback = onCropped;
+      const img = document.getElementById('cropSourceImg');
+      img.src = pageImgDataUrl;
+      const rect = document.getElementById('cropRect');
+      rect.style.display = 'none';
+      document.getElementById('confirmCropBtn').disabled = true;
+      document.getElementById('cropDims').textContent = '영역을 드래그해 선택하세요';
+      document.getElementById('cropModal').classList.add('open');
+    }
+
+    window.openCropForCard = (cardId) => {
+      const c = allCards.find(x => x.id === cardId);
+      if (!c || !c.pageImage) return;
+      openCropper(c.pageImage, async (croppedUrl) => {
+        c.images = c.images || [];
+        c.images.unshift(croppedUrl);
+        await dbPutCard(c);
+        refreshAllUI();
+        if (currentCard && currentCard.id === c.id) {
+          currentCard = c;
+          currentImgIdx = 0;
+          renderStudyStage();
+        }
+        showToast('자른 사진이 카드에 추가되었습니다.', 'success');
+      });
+    };
+
+    function setupCropEvents() {
+      const container = document.getElementById('cropContainer');
+      const rectEl = document.getElementById('cropRect');
+      const imgEl = document.getElementById('cropSourceImg');
+
+      const getPos = (e) => {
+        const bounds = imgEl.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        return {
+          x: Math.max(0, Math.min(bounds.width, clientX - bounds.left)),
+          y: Math.max(0, Math.min(bounds.height, clientY - bounds.top))
+        };
+      };
+
+      const onStart = (e) => {
+        e.preventDefault();
+        const p = getPos(e);
+        cropState = { dragging: true, startX: p.x, startY: p.y, x: p.x, y: p.y, w: 0, h: 0 };
+        rectEl.style.display = 'block';
+        rectEl.style.left = `${p.x}px`;
+        rectEl.style.top = `${p.y}px`;
+        rectEl.style.width = '0px';
+        rectEl.style.height = '0px';
+      };
+
+      const onMove = (e) => {
+        if (!cropState.dragging) return;
+        e.preventDefault();
+        const p = getPos(e);
+        const x = Math.min(cropState.startX, p.x);
+        const y = Math.min(cropState.startY, p.y);
+        const w = Math.abs(p.x - cropState.startX);
+        const h = Math.abs(p.y - cropState.startY);
+        cropState.x = x; cropState.y = y; cropState.w = w; cropState.h = h;
+
+        rectEl.style.left = `${x}px`;
+        rectEl.style.top = `${y}px`;
+        rectEl.style.width = `${w}px`;
+        rectEl.style.height = `${h}px`;
+
+        const valid = w >= 20 && h >= 20;
+        document.getElementById('confirmCropBtn').disabled = !valid;
+        document.getElementById('cropDims').textContent = `선택 크기: ${Math.round(w)} × ${Math.round(h)} px`;
+      };
+
+      const onEnd = () => { cropState.dragging = false; };
+
+      container.addEventListener('mousedown', onStart);
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onEnd);
+      container.addEventListener('touchstart', onStart, { passive: false });
+      window.addEventListener('touchmove', onMove, { passive: false });
+      window.addEventListener('touchend', onEnd);
+
+      document.getElementById('confirmCropBtn').addEventListener('click', () => {
+        if (cropState.w < 20 || cropState.h < 20) return;
+        const scaleX = imgEl.naturalWidth / imgEl.clientWidth;
+        const scaleY = imgEl.naturalHeight / imgEl.clientHeight;
+        const sx = Math.round(cropState.x * scaleX);
+        const sy = Math.round(cropState.y * scaleY);
+        const sw = Math.round(cropState.w * scaleX);
+        const sh = Math.round(cropState.h * scaleY);
+
+        const canvas = document.createElement('canvas');
+        canvas.width = sw;
+        canvas.height = sh;
+        canvas.getContext('2d').drawImage(imgEl, sx, sy, sw, sh, 0, 0, sw, sh);
+        const croppedUrl = canvas.toDataURL('image/jpeg', 0.88);
+        document.getElementById('cropModal').classList.remove('open');
+        if (cropCallback) cropCallback(croppedUrl);
+      });
+
+      const closeCrop = () => document.getElementById('cropModal').classList.remove('open');
+      document.getElementById('closeCropModal').addEventListener('click', closeCrop);
+      document.getElementById('cancelCropBtn').addEventListener('click', closeCrop);
+    }
+
+    window.openLightbox = (src) => {
+      document.getElementById('lightboxImg').src = src;
+      document.getElementById('lightbox').classList.add('open');
+    };
+
+    /* ============================================================
+       12. DEMO CARDS GENERATOR (SVG CLINICAL SCHEMATIC SAMPLES)
+    ============================================================ */
+    function makeSvgSample(bg, title, sub, shapeSvg) {
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="400" viewBox="0 0 640 400">
+        <rect width="640" height="400" fill="${bg}"/>
+        ${shapeSvg}
+        <text x="24" y="374" fill="rgba(255,255,255,0.65)" font-family="sans-serif" font-size="16">${sub}</text>
+      </svg>`;
+      return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+    }
+
+    window.loadDemoCards = async () => {
+      const demos = [
+        createEmptyCard({
+          deck: '샘플 - 두경부·이비인후과',
+          stem: '50세 여자 환자가 우연히 발견한 구강 내 백색 망상 병변으로 내원하였다. 양측 볼 점막에 대칭적으로 관찰되며 별다른 증상은 없었다. 가장 의심되는 진단은?',
+          choices: [
+            '구강 칸디다증 (Oral candidiasis)',
+            '구강 편평태선 (Oral lichen planus)',
+            '백반증 (Leukoplakia)',
+            '아프타성 궤양 (Aphthous ulcer)',
+            '베체트병 (Behcet disease)'
+          ],
+          answer: '구강 편평태선 (Oral lichen planus)',
+          answerChoiceIndex: 1,
+          explanation: '양측 협점막(buccal mucosa)에 백색의 망상(Wickham striae) 병변이 특징적입니다. 증상 없는 망상형은 경과 관찰하며, 25-30%에서 구강 칸디다증이 동반될 수 있습니다.',
+          images: [
+            makeSvgSample('#3b1822', 'Oral', 'Sample Schematic - Buccal Mucosa Reticular White Striae',
+              '<ellipse cx="320" cy="200" rx="220" ry="130" fill="#b4536b"/><path d="M180 170 Q260 140 330 200 T460 190 M210 230 Q290 190 360 240 T450 220 M240 145 L390 250 M380 145 L240 250" stroke="#f8fafc" stroke-width="5" fill="none" opacity="0.88"/>')
+          ]
+        }),
+        createEmptyCard({
+          deck: '샘플 - 두경부·이비인후과',
+          stem: '6세 남아가 6개월 전부터 발생한 쉰목소리(hoarseness)로 내원하였다. 평소 큰 소리로 노래하거나 소리를 자주 지르는 습관이 있으며, 후두내시경상 양측 성대 전방 1/3과 중간 1/3 경계에 대칭적 돌출 병변이 관찰되었다.',
+          choices: [
+            '성대 결절 (Vocal cord nodule)',
+            '성대 폴립 (Vocal cord polyp)',
+            '성대 낭종 (Vocal cord cyst)',
+            '라인케 부종 (Reinke edema)',
+            '후두 유두종 (Laryngeal papilloma)'
+          ],
+          answer: '성대 결절 (Vocal cord nodule)',
+          answerChoiceIndex: 0,
+          explanation: '소아에서 음성 남용으로 발생하는 양측성 대칭 결절(전방 1/3과 중간 1/3 경계)입니다. 1차 치료는 음성 치료이며 소아 성대 결절은 사춘기 이전에 자연 소멸되는 경우가 많습니다.',
+          images: [
+            makeSvgSample('#1f1215', 'Larynx', 'Sample Schematic - Bilateral Symmetric Anterior 1/3 Vocal Fold Nodules',
+              '<polygon points="320,60 220,330 305,330" fill="#e2d9d5"/><polygon points="320,60 420,330 335,330" fill="#e2d9d5"/><circle cx="304" cy="185" r="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="3"/><circle cx="336" cy="185" r="14" fill="#ffffff" stroke="#cbd5e1" stroke-width="3"/>')
+          ]
+        }),
+        createEmptyCard({
+          deck: '샘플 - 두경부·이비인후과',
+          stem: '45세 남성이 식사 때마다 반복되는 좌측 턱밑 통증과 종창으로 내원하였다. 식사 후 1-2시간 지나면 서서히 호전되며, 구강저 촉진 시 단단한 결절이 만져졌다.',
+          choices: [
+            '악하선 종양 (Submandibular gland tumor)',
+            '이하선 종양 (Parotid tumor)',
+            '하마종 (Ranula)',
+            '악하선 타석증 (Sialolithiasis of submandibular gland)',
+            '이하선 타석증 (Sialolithiasis of parotid gland)'
+          ],
+          answer: '악하선 타석증 (Sialolithiasis of submandibular gland)',
+          answerChoiceIndex: 3,
+          explanation: '타석증의 80-90%는 악하선(Wharton duct)에서 발생합니다. 식사 시 타액 분비 증가로 인한 반복적인 턱밑 통증과 종창이 전형적이며 CT상 고음영 석회화 병변이 보입니다.',
+          images: [
+            makeSvgSample('#090d16', 'Neck CT', 'Sample Schematic - Axial CT High-Attenuation Stone in Left Floor of Mouth',
+              '<ellipse cx="320" cy="200" rx="185" ry="155" fill="#1e293b" stroke="#475569" stroke-width="3"/><path d="M210 130 Q320 55 430 130" stroke="#f8fafc" stroke-width="22" fill="none" stroke-linecap="round"/><ellipse cx="320" cy="220" rx="34" ry="26" fill="#f1f5f9"/><circle cx="378" cy="165" r="11" fill="#ffffff"/><line x1="445" y1="120" x2="395" y2="156" stroke="#38bdf8" stroke-width="5"/>')
+          ]
+        })
+      ];
+
+      allCards = [...demos, ...allCards];
+      await dbPutManyCards(demos);
+      refreshAllUI();
+      switchView('study');
+      showToast('샘플 카드 3장이 추가되었습니다.', 'success');
+    };
+
+    /* ============================================================
+       13. BACKUP / RESTORE / EXPORT
+    ============================================================ */
+    function downloadBlob(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    function exportJsonBackup() {
+      const payload = {
+        app: 'MedSnap Anki',
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        cards: allCards
+      };
+      const blob = new Blob([JSON.stringify(payload)], { type: 'application/json' });
+      downloadBlob(blob, `medsnap-anki-backup-${todayKey()}.json`);
+      showToast('JSON 백업 파일을 다운로드했습니다.', 'success');
+    }
+
+    async function importJsonBackup(file) {
+      try {
+        const text = await file.text();
+        const data = JSON.parse(text);
+        const cards = Array.isArray(data) ? data : data.cards;
+        if (!Array.isArray(cards)) throw new Error('올바른 백업 파일 형식이 아닙니다.');
+
+        const existingMap = new Map(allCards.map(c => [c.id, c]));
+        let added = 0;
+        for (const c of cards) {
+          if (!c.id) c.id = uid();
+          if (!existingMap.has(c.id)) added++;
+          existingMap.set(c.id, c);
+        }
+        allCards = Array.from(existingMap.values());
+        await dbPutManyCards(cards);
+        refreshAllUI();
+        showToast(`${cards.length}장 불러오기 완료 (신규 ${added}장)`, 'success');
+      } catch (err) {
+        showToast('불러오기 실패: ' + err.message, 'error');
+      }
+    }
+
+    function exportTsvForAnki() {
+      if (!allCards.length) {
+        showToast('내보낼 카드가 없습니다.', 'error');
+        return;
+      }
+      const clean = (s) => String(s || '').replace(/\t/g, ' ').replace(/\r?\n/g, '<br>');
+      const rows = allCards.map(c => {
+        const front = clean(c.stem) + (c.choices?.length ? '<br><br>' + c.choices.map((x, i) => `${i + 1}) ${clean(x)}`).join('<br>') : '');
+        const back = `<b>${clean(c.answer)}</b>` + (c.explanation ? '<br><br>' + clean(c.explanation) : '');
+        return `${front}\t${back}\t${clean(c.deck)}`;
+      });
+      const blob = new Blob(['\uFEFF' + rows.join('\n')], { type: 'text/tab-separated-values;charset=utf-8' });
+      downloadBlob(blob, `medsnap-anki-${todayKey()}.tsv`);
+      showToast('Anki용 TSV 파일을 내려받았습니다.', 'success');
+    }
+
+    /* ============================================================
+       14. EVENT LISTENERS & BOOTSTRAP
+    ============================================================ */
+    function bindEvents() {
+      // Top Navigation
+      document.querySelectorAll('.nav-btn').forEach(btn => {
+        btn.addEventListener('click', () => switchView(btn.dataset.view));
+      });
+
+      // Theme Toggle
+      const savedTheme = localStorage.getItem('medsnap_theme') || 'dark';
+      document.documentElement.setAttribute('data-theme', savedTheme);
+      document.getElementById('themeToggle').textContent = savedTheme === 'dark' ? '☀️' : '🌙';
+      document.getElementById('themeToggle').addEventListener('click', () => {
+        const cur = document.documentElement.getAttribute('data-theme');
+        const next = cur === 'dark' ? 'light' : 'dark';
+        document.documentElement.setAttribute('data-theme', next);
+        localStorage.setItem('medsnap_theme', next);
+        document.getElementById('themeToggle').textContent = next === 'dark' ? '☀️' : '🌙';
+      });
+
+      // Study Controls
+      ['studyDeckSelect', 'studyFilterSelect', 'shuffleToggle'].forEach(id => {
+        document.getElementById(id).addEventListener('change', buildStudySession);
+      });
+      document.getElementById('studyModeSelect').addEventListener('change', renderStudyStage);
+      document.getElementById('btnStartSession').addEventListener('click', buildStudySession);
+
+      // Import Subtabs
+      document.querySelectorAll('.subtab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('.subtab-btn').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          const t = btn.dataset.importTab;
+          document.getElementById('import-tab-pdf').style.display = t === 'pdf' ? 'block' : 'none';
+          document.getElementById('import-tab-paste').style.display = t === 'paste' ? 'block' : 'none';
+        });
+      });
+
+      // PDF Dropzone
+      const drop = document.getElementById('pdfDropzone');
+      const pdfInput = document.getElementById('pdfFileInput');
+      drop.addEventListener('click', () => pdfInput.click());
+      drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('dragover'); });
+      drop.addEventListener('dragleave', () => drop.classList.remove('dragover'));
+      drop.addEventListener('drop', (e) => {
+        e.preventDefault();
+        drop.classList.remove('dragover');
+        handlePdfFiles(e.dataTransfer.files);
+      });
+      pdfInput.addEventListener('change', (e) => {
+        handlePdfFiles(e.target.files);
+        e.target.value = '';
+      });
+
+      // PDF Preview Actions (delegated)
+      document.getElementById('pdfPreviewList').addEventListener('click', (e) => {
+        const chip = e.target.closest('.choice-chip');
+        if (chip) {
+          const pi = parseInt(chip.dataset.pidx, 10);
+          const ci = parseInt(chip.dataset.cidx, 10);
+          parsedPreviewCards[pi].answer = parsedPreviewCards[pi].choices[ci];
+          parsedPreviewCards[pi].answerChoiceIndex = ci;
+          renderPdfPreview();
+          return;
+        }
+        const cropBtn = e.target.closest('[data-crop-preview]');
+        if (cropBtn) {
+          const pi = parseInt(cropBtn.dataset.cropPreview, 10);
+          openCropper(parsedPreviewCards[pi].pageImage, (croppedUrl) => {
+            parsedPreviewCards[pi].images.unshift(croppedUrl);
+            renderPdfPreview();
+            showToast('슬라이드에서 사진이 추출되었습니다.', 'success');
+          });
+        }
+      });
+
+      document.getElementById('pdfPreviewList').addEventListener('change', (e) => {
+        if (e.target.dataset.togglePreview !== undefined) {
+          const pi = parseInt(e.target.dataset.togglePreview, 10);
+          parsedPreviewCards[pi]._include = e.target.checked;
+          renderPdfPreview();
+        }
+      });
+
+      document.getElementById('pdfPreviewList').addEventListener('input', (e) => {
+        if (e.target.dataset.previewAnswer !== undefined) {
+          const pi = parseInt(e.target.dataset.previewAnswer, 10);
+          parsedPreviewCards[pi].answer = e.target.value;
+        }
+      });
+
+      document.getElementById('btnCancelPreview').addEventListener('click', () => {
+        parsedPreviewCards = [];
+        renderPdfPreview();
+      });
+
+      document.getElementById('btnSaveParsed').addEventListener('click', async () => {
+        const toSave = parsedPreviewCards
+          .filter(c => c._include)
+          .map(c => createEmptyCard(c));
+        if (!toSave.length) {
+          showToast('저장할 카드를 1개 이상 선택해 주세요.', 'error');
+          return;
+        }
+        allCards = [...toSave, ...allCards];
+        await dbPutManyCards(toSave);
+        parsedPreviewCards = [];
+        renderPdfPreview();
+        refreshAllUI();
+        showToast(`${toSave.length}장의 카드가 저장되었습니다.`, 'success');
+        switchView('study');
+      });
+
+      // Quick Paste Tab
+      document.getElementById('pasteRawText').addEventListener('input', updatePasteParser);
+      document.getElementById('btnSavePasteCard').addEventListener('click', savePasteCard);
+      document.getElementById('btnClearPaste').addEventListener('click', () => {
+        document.getElementById('pasteRawText').value = '';
+        document.getElementById('parsedStemInput').value = '';
+        document.getElementById('parsedAnswerInput').value = '';
+        document.getElementById('parsedExplainInput').value = '';
+        currentPasteChoices = [];
+        currentPasteAnswerIdx = -1;
+        pasteImages = [];
+        renderPasteChips();
+        renderPasteGallery();
+      });
+
+      const pz = document.getElementById('pastePhotoZone');
+      const pInput = document.getElementById('pastePhotoInput');
+      pz.addEventListener('click', () => pInput.click());
+      pz.addEventListener('dragover', (e) => { e.preventDefault(); pz.classList.add('dragover'); });
+      pz.addEventListener('dragleave', () => pz.classList.remove('dragover'));
+      pz.addEventListener('drop', async (e) => {
+        e.preventDefault();
+        pz.classList.remove('dragover');
+        for (const f of Array.from(e.dataTransfer.files)) {
+          if (f.type.startsWith('image/')) pasteImages.push(await fileToCompressedDataUrl(f));
+        }
+        renderPasteGallery();
+      });
+      pInput.addEventListener('change', async (e) => {
+        for (const f of Array.from(e.target.files)) {
+          if (f.type.startsWith('image/')) pasteImages.push(await fileToCompressedDataUrl(f));
+        }
+        e.target.value = '';
+        renderPasteGallery();
+      });
+
+      // Global clipboard image paste (works in Quick Paste tab AND Edit Modal!)
+      window.addEventListener('paste', async (e) => {
+        const items = e.clipboardData?.items;
+        if (!items) return;
+        const imgFiles = [];
+        for (const it of items) {
+          if (it.type && it.type.startsWith('image/')) {
+            const f = it.getAsFile();
+            if (f) imgFiles.push(f);
+          }
+        }
+        if (!imgFiles.length) return;
+
+        const editOpen = document.getElementById('editModal').classList.contains('open');
+        const pasteTabVisible =
+          document.getElementById('view-import').classList.contains('active') &&
+          document.getElementById('import-tab-paste').style.display !== 'none';
+
+        if (editOpen) {
+          e.preventDefault();
+          for (const f of imgFiles) editImages.push(await fileToCompressedDataUrl(f));
+          renderEditGallery();
+          showToast('클립보드 사진이 편집 중인 카드에 추가되었습니다.', 'success');
+        } else if (pasteTabVisible) {
+          e.preventDefault();
+          for (const f of imgFiles) pasteImages.push(await fileToCompressedDataUrl(f));
+          renderPasteGallery();
+          showToast('클립보드 사진이 첨부되었습니다.', 'success');
+        }
+      });
+
+      // Manage Filters
+      ['manageDeckSelect', 'manageStatusFilter'].forEach(id => {
+        document.getElementById(id).addEventListener('change', renderManageList);
+      });
+      document.getElementById('manageSearch').addEventListener('input', renderManageList);
+      document.getElementById('btnDeleteDeck').addEventListener('click', async () => {
+        const deck = document.getElementById('manageDeckSelect').value;
+        if (deck === '__ALL__') {
+          showToast('삭제할 특정 덱을 먼저 선택해 주세요.', 'error');
+          return;
+        }
+        const targets = allCards.filter(c => (c.deck || '기본 덱') === deck);
+        if (!confirm(`[${deck}] 덱의 카드 ${targets.length}장을 모두 삭제할까요?`)) return;
+        for (const c of targets) await dbDeleteCard(c.id);
+        allCards = allCards.filter(c => (c.deck || '기본 덱') !== deck);
+        refreshAllUI();
+        showToast(`[${deck}] 덱이 삭제되었습니다.`);
+      });
+
+      // Edit Modal Actions
+      document.getElementById('closeEditModal').addEventListener('click', closeEditModal);
+      document.getElementById('cancelEditBtn').addEventListener('click', closeEditModal);
+      document.getElementById('editChoices').addEventListener('input', renderEditChoiceChips);
+      document.getElementById('editAnswer').addEventListener('input', renderEditChoiceChips);
+      document.getElementById('editAddPhotoBtn').addEventListener('click', () => {
+        document.getElementById('editPhotoInput').click();
+      });
+      document.getElementById('editPhotoInput').addEventListener('change', async (e) => {
+        for (const f of Array.from(e.target.files)) {
+          if (f.type.startsWith('image/')) editImages.push(await fileToCompressedDataUrl(f));
+        }
+        e.target.value = '';
+        renderEditGallery();
+      });
+      document.getElementById('editCropSlideBtn').addEventListener('click', () => {
+        if (!editPageImage) return;
+        openCropper(editPageImage, (croppedUrl) => {
+          editImages.unshift(croppedUrl);
+          renderEditGallery();
+          showToast('자른 사진이 추가되었습니다.', 'success');
+        });
+      });
+      document.getElementById('saveEditBtn').addEventListener('click', async () => {
+        const id = document.getElementById('editCardId').value;
+        const c = allCards.find(x => x.id === id);
+        if (!c) return;
+        c.deck = document.getElementById('editDeck').value.trim() || '기본 덱';
+        c.answer = document.getElementById('editAnswer').value.trim();
+        c.stem = document.getElementById('editStem').value.trim();
+        c.explanation = document.getElementById('editExplain').value.trim();
+        c.choices = document.getElementById('editChoices').value
+          .split('\n')
+          .map(s => s.trim())
+          .filter(Boolean);
+        c.answerChoiceIndex = c.choices.findIndex(ch => ch === c.answer);
+        c.images = [...editImages];
+
+        await dbPutCard(c);
+        closeEditModal();
+        refreshAllUI();
+        if (currentCard && currentCard.id === c.id) {
+          currentCard = c;
+          renderStudyStage();
+        }
+        showToast('카드가 저장되었습니다.', 'success');
+      });
+      document.getElementById('editDeleteBtn').addEventListener('click', async () => {
+        const id = document.getElementById('editCardId').value;
+        if (!confirm('이 카드를 삭제할까요?')) return;
+        allCards = allCards.filter(x => x.id !== id);
+        await dbDeleteCard(id);
+        closeEditModal();
+        refreshAllUI();
+        if (currentCard && currentCard.id === id) {
+          studyQueue = studyQueue.filter(x => x.id !== id);
+          nextStudyCard();
+        }
+        showToast('카드가 삭제되었습니다.');
+      });
+
+      // Backup / Restore Actions
+      document.getElementById('btnExportJson').addEventListener('click', exportJsonBackup);
+      document.getElementById('btnImportJsonTrigger').addEventListener('click', () => {
+        document.getElementById('importJsonInput').click();
+      });
+      document.getElementById('importJsonInput').addEventListener('change', (e) => {
+        if (e.target.files[0]) importJsonBackup(e.target.files[0]);
+        e.target.value = '';
+      });
+      document.getElementById('btnExportTsv').addEventListener('click', exportTsvForAnki);
+      document.getElementById('btnLoadDemo').addEventListener('click', loadDemoCards);
+      document.getElementById('btnResetProgress').addEventListener('click', async () => {
+        if (!confirm('모든 카드의 Anki 복습 간격을 초기 상태로 되돌릴까요?')) return;
+        for (const c of allCards) {
+          c.srs = { interval: 0, ease: 2.5, reps: 0, lapses: 0, due: Date.now(), lastRated: null };
+        }
+        await dbPutManyCards(allCards);
+        refreshAllUI();
+        buildStudySession();
+        showToast('복습 진도가 초기화되었습니다.', 'success');
+      });
+      document.getElementById('btnWipeAll').addEventListener('click', async () => {
+        if (!confirm('저장된 모든 덱과 카드, 이미지를 영구 삭제할까요?')) return;
+        await dbClearAll();
+        allCards = [];
+        reviewedTodayCount = 0;
+        refreshAllUI();
+        buildStudySession();
+        showToast('모든 데이터가 초기화되었습니다.');
+      });
+
+      // Lightbox close
+      document.getElementById('lightbox').addEventListener('click', () => {
+        document.getElementById('lightbox').classList.remove('open');
+      });
+
+      // Keyboard Shortcuts
+      document.addEventListener('keydown', (e) => {
+        const tag = (e.target.tagName || '').toLowerCase();
+        const isTyping = tag === 'input' || tag === 'textarea' || tag === 'select';
+
+        if (e.key === 'Escape') {
+          document.getElementById('lightbox').classList.remove('open');
+          document.getElementById('cropModal').classList.remove('open');
+          closeEditModal();
+          return;
+        }
+
+        // Ctrl+Enter in Quick Paste tab
+        if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+          const pasteVisible =
+            document.getElementById('view-import').classList.contains('active') &&
+            document.getElementById('import-tab-paste').style.display !== 'none';
+          if (pasteVisible) {
+            e.preventDefault();
+            savePasteCard();
+          }
+          return;
+        }
+
+        if (isTyping) return;
+        if (document.querySelector('.modal-backdrop.open')) return;
+        if (!document.getElementById('view-study').classList.contains('active')) return;
+        if (!currentCard) return;
+
+        if (e.code === 'Space') {
+          e.preventDefault();
+          if (!isRevealed) revealAnswer();
+        } else if (e.key.toLowerCase() === 'h') {
+          toggleStemHint();
+        } else if (e.key.toLowerCase() === 'c') {
+          toggleChoiceHint();
+        } else if (e.key === 'ArrowRight' && currentCard.images?.length > 1) {
+          currentImgIdx = (currentImgIdx + 1) % currentCard.images.length;
+          renderStudyStage();
+        } else if (e.key === 'ArrowLeft' && currentCard.images?.length > 1) {
+          currentImgIdx = (currentImgIdx - 1 + currentCard.images.length) % currentCard.images.length;
+          renderStudyStage();
+        } else if (isRevealed && ['1', '2', '3', '4'].includes(e.key)) {
+          rateCurrentCard(parseInt(e.key, 10));
+        } else if (!isRevealed && document.getElementById('studyModeSelect').value === 'mcq' && ['1', '2', '3', '4', '5'].includes(e.key)) {
+          const idx = parseInt(e.key, 10) - 1;
+          if (idx < (currentCard.choices?.length || 0)) selectStudyChoice(idx);
+        }
+      });
+    }
+
+    async function init() {
+      db = await openDB();
+      allCards = await dbGetAllCards();
+      allCards.sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+      reviewedTodayCount = (await dbGetMeta('reviewed_' + todayKey())) || 0;
+
+      bindEvents();
+      setupCropEvents();
+      refreshAllUI();
+      buildStudySession();
+    }
+
+    init();
+  </script>
+</body>
+</html>
