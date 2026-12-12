@@ -696,6 +696,129 @@
       display: none;
     }
 
+    /* Multi-Crop Studio */
+    .mc-modal-box {
+      width: 96vw;
+      max-width: 1380px;
+      height: 93vh;
+      max-height: 93vh;
+      display: flex;
+      flex-direction: column;
+      padding: 14px 16px;
+      overflow: hidden;
+    }
+    .mc-viewport {
+      flex: 1;
+      min-height: 220px;
+      overflow: auto;
+      background: #050811;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 10px;
+      text-align: center;
+      position: relative;
+    }
+    .mc-stage {
+      position: relative;
+      display: inline-block;
+      user-select: none;
+      -webkit-user-select: none;
+      cursor: crosshair;
+      touch-action: none;
+      line-height: 0;
+    }
+    .mc-stage.pan-mode {
+      cursor: grab;
+      touch-action: pan-x pan-y pinch-zoom;
+    }
+    .mc-stage img {
+      display: block;
+      max-width: none;
+      pointer-events: none;
+      border-radius: 4px;
+    }
+    .mc-overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+    }
+    .mc-box {
+      position: absolute;
+      border: 2px solid #38bdf8;
+      background: rgba(56, 189, 248, 0.16);
+      border-radius: 4px;
+      pointer-events: none;
+      box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
+    }
+    .mc-box-label {
+      position: absolute;
+      top: -1px;
+      left: -1px;
+      background: #0284c7;
+      color: #fff;
+      font-size: 0.74rem;
+      font-weight: 800;
+      line-height: 1;
+      padding: 4px 7px;
+      border-bottom-right-radius: 6px;
+      pointer-events: none;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+    }
+    .mc-box-del {
+      position: absolute;
+      top: -9px;
+      right: -9px;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      border: 1.5px solid #fff;
+      background: #ef4444;
+      color: #fff;
+      font-size: 13px;
+      font-weight: 900;
+      line-height: 1;
+      cursor: pointer;
+      pointer-events: auto;
+      display: grid;
+      place-items: center;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+    }
+    .mc-box-del:hover { transform: scale(1.1); background: #dc2626; }
+    .mc-active-rect {
+      position: absolute;
+      border: 2px dashed #10b981;
+      background: rgba(16, 185, 129, 0.18);
+      pointer-events: none;
+      display: none;
+      border-radius: 4px;
+    }
+    .mode-seg {
+      display: inline-flex;
+      gap: 4px;
+      background: var(--bg-soft);
+      padding: 4px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+    .mode-seg-btn {
+      border: none;
+      background: transparent;
+      color: var(--text-muted);
+      padding: 7px 12px;
+      border-radius: 7px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .mode-seg-btn.active {
+      background: var(--primary);
+      color: #fff;
+      box-shadow: 0 2px 8px rgba(37, 99, 235, 0.28);
+    }
+
     /* Lightbox */
     .lightbox {
       position: fixed;
@@ -1030,10 +1153,18 @@
             </div>
           </div>
 
+          <div class="row-between mb-1">
+            <div class="mode-seg" id="imgqUploadModeSeg">
+              <button type="button" class="mode-seg-btn active" data-imgq-mode="multicrop">✂️ 큰 사진에서 여러 문항 네모 지정 (일괄 OCR)</button>
+              <button type="button" class="mode-seg-btn" data-imgq-mode="single">⚡ 1장 = 1문항 바로 OCR</button>
+            </div>
+            <span style="font-size: 0.78rem; color: var(--text-muted);" id="imgqModeHint">사진 있는 문항·없는 문항 모두 네모로 연속 지정해 한 번에 추출합니다.</span>
+          </div>
+
           <div class="dropzone" id="imgqDropzone">
             <div class="dropzone-icon">🖼️</div>
-            <div class="dropzone-title">문제 사진 파일을 여기로 드래그하거나 클릭해서 선택하세요</div>
-            <div class="dropzone-desc">JPG, PNG, WEBP 여러 장 동시 업로드 가능 · 화면 캡처 후 바로 Ctrl+V 붙여넣기 지원</div>
+            <div class="dropzone-title" id="imgqDropTitle">여러 문항이 들어 있는 큰 사진 파일을 드래그하거나 선택하세요</div>
+            <div class="dropzone-desc" id="imgqDropDesc">JPG, PNG, WEBP 여러 장 동시 업로드 가능 · 올리면 문항별 네모 지정 창이 바로 열립니다 (Ctrl+V 지원)</div>
             <input type="file" id="imgqFileInput" accept="image/*" multiple style="display: none;" />
           </div>
 
@@ -1401,6 +1532,56 @@
         <div class="row">
           <button class="btn btn-ghost" id="cancelCropBtn">취소</button>
           <button class="btn btn-primary" id="confirmCropBtn" disabled>이 영역 사진으로 추가</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== MULTI-CROP STUDIO MODAL ==================== -->
+  <div class="modal-backdrop" id="multiCropModal">
+    <div class="modal-box mc-modal-box">
+      <div class="row-between mb-1" style="flex-shrink: 0;">
+        <div class="row" style="gap: 8px;">
+          <h3 style="font-size: 1.04rem;">✂️ 여러 문항 네모 지정</h3>
+          <div class="row" id="mcPageNav" style="gap: 6px;">
+            <button type="button" class="btn btn-sm" id="mcPrevPage">◀ 이전</button>
+            <span class="pill pill-blue" id="mcPageLabel">1 / 1</span>
+            <button type="button" class="btn btn-sm" id="mcNextPage">다음 ▶</button>
+          </div>
+        </div>
+        <div class="row" style="gap: 6px;">
+          <button type="button" class="btn btn-sm" data-mc-zoom="fit" id="mcZoomFit">맞춤</button>
+          <button type="button" class="btn btn-sm" data-mc-zoom="1.35" id="mcZoom135">135%</button>
+          <button type="button" class="btn btn-sm" data-mc-zoom="1.8" id="mcZoom180">180%</button>
+          <button type="button" class="btn btn-sm" id="mcPanToggle" title="확대 상태에서 손가락으로 화면 이동">🖐️ 이동</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="mcCloseBtn">닫기 ✕</button>
+        </div>
+      </div>
+
+      <div class="row-between mb-1" style="flex-shrink: 0; gap: 8px;">
+        <div class="row" style="gap: 6px;">
+          <button type="button" class="btn btn-sm" id="mcAddFullBtn">📄 이 사진 전체를 1문항으로 추가</button>
+          <button type="button" class="btn btn-sm" id="mcUndoBtn">↩️ 마지막 취소</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="mcClearPageBtn">🗑️ 이 사진 비우기</button>
+        </div>
+        <span class="pill pill-green" id="mcBoxCountPill">총 0개 문항 지정됨</span>
+      </div>
+
+      <div class="mc-viewport" id="mcViewport">
+        <div class="mc-stage" id="mcStage">
+          <img id="mcImg" alt="문항 지정 원본 이미지" />
+          <div class="mc-overlay" id="mcOverlay"></div>
+          <div class="mc-active-rect" id="mcActiveRect"></div>
+        </div>
+      </div>
+
+      <div class="row-between mt-2" style="flex-shrink: 0;">
+        <span style="font-size: 0.8rem; color: var(--text-muted);" id="mcFooterHint">
+          문항마다 드래그해 네모를 연속으로 그리세요 (사진 유무 무관 · 박스 우측 상단 ×로 개별 삭제 · Ctrl+Z 취소)
+        </span>
+        <div class="row">
+          <button type="button" class="btn btn-ghost btn-sm" id="mcCancelBtn">취소</button>
+          <button type="button" class="btn btn-primary" id="mcRunOcrBtn" disabled>✨ 선택한 0개 문항 일괄 OCR 실행</button>
         </div>
       </div>
     </div>
@@ -3236,15 +3417,15 @@
           }
         });
 
-        for (let attempt = 0; attempt < 2; attempt++) {
+        for (let attempt = 0; attempt < 3; attempt++) {
           const res = await fetch(url, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body
           });
 
-          if (res.status === 429 && attempt === 0) {
-            await sleepMs(4500);
+          if (res.status === 429 && attempt < 2) {
+            await sleepMs(attempt === 0 ? 4500 : 9000);
             continue;
           }
 
@@ -3289,6 +3470,329 @@
       throw lastErr || new Error('Gemini API 호출에 실패했습니다.');
     }
 
+    /* ---- Multi-Crop Studio State & Logic ---- */
+    let imgqUploadMode = localStorage.getItem('medsnap_imgq_upload_mode') || 'multicrop';
+    let mcPages = []; // [{ name, imgEl, naturalW, naturalH, boxes: [{ x0, y0, x1, y1 }] }] (normalized 0..1)
+    let mcCurrentPage = 0;
+    let mcZoomMode = 'fit'; // 'fit' | 1.35 | 1.8
+    let mcPanMode = false;
+    let mcDrag = { active: false, startX: 0, startY: 0, x: 0, y: 0, w: 0, h: 0 };
+
+    function setImgqUploadMode(mode) {
+      imgqUploadMode = mode === 'single' ? 'single' : 'multicrop';
+      localStorage.setItem('medsnap_imgq_upload_mode', imgqUploadMode);
+      document.querySelectorAll('#imgqUploadModeSeg .mode-seg-btn').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.imgqMode === imgqUploadMode);
+      });
+      const titleEl = document.getElementById('imgqDropTitle');
+      const descEl = document.getElementById('imgqDropDesc');
+      const hintEl = document.getElementById('imgqModeHint');
+      if (imgqUploadMode === 'multicrop') {
+        titleEl.textContent = '여러 문항이 들어 있는 큰 사진 파일을 드래그하거나 선택하세요';
+        descEl.textContent = 'JPG, PNG, WEBP 여러 장 동시 업로드 가능 · 올리면 문항별 네모 지정 창이 바로 열립니다 (Ctrl+V 지원)';
+        hintEl.textContent = '사진 있는 문항·없는 문항 모두 네모로 연속 지정해 한 번에 추출합니다.';
+      } else {
+        titleEl.textContent = '문제 사진 파일을 여기로 드래그하거나 클릭해서 선택하세요';
+        descEl.textContent = '1장 = 1문항 캡처를 여러 장 올리면 바로 임상 사진 분리 + OCR을 실행합니다 (Ctrl+V 지원)';
+        hintEl.textContent = '이미 1문항씩 잘라 둔 캡처를 올릴 때 가장 빠릅니다.';
+      }
+    }
+
+    function getMcTotalBoxes() {
+      return mcPages.reduce((sum, p) => sum + p.boxes.length, 0);
+    }
+
+    function applyMcZoom() {
+      const imgEl = document.getElementById('mcImg');
+      const vp = document.getElementById('mcViewport');
+      if (!mcPages.length || !imgEl) return;
+      const pg = mcPages[mcCurrentPage];
+      const availW = Math.max(300, vp.clientWidth - 28);
+      const availH = Math.max(240, vp.clientHeight - 28);
+
+      const fitScale = Math.min(availW / pg.naturalW, availH / pg.naturalH, 1.35);
+      let scale = fitScale;
+      if (mcZoomMode === 1.35) scale = Math.max(fitScale * 1.35, Math.min(availW / pg.naturalW * 1.35, 2.2));
+      else if (mcZoomMode === 1.8) scale = Math.max(fitScale * 1.8, Math.min(availW / pg.naturalW * 1.8, 3.0));
+
+      imgEl.style.width = `${Math.round(pg.naturalW * scale)}px`;
+      imgEl.style.height = `${Math.round(pg.naturalH * scale)}px`;
+
+      document.querySelectorAll('[data-mc-zoom]').forEach(b => {
+        const val = b.dataset.mcZoom === 'fit' ? 'fit' : parseFloat(b.dataset.mcZoom);
+        b.classList.toggle('btn-primary', val === mcZoomMode);
+      });
+    }
+
+    function renderMcPage() {
+      if (!mcPages.length) return;
+      const pg = mcPages[mcCurrentPage];
+      const imgEl = document.getElementById('mcImg');
+      if (imgEl.src !== pg.imgEl.src) {
+        imgEl.src = pg.imgEl.src;
+      }
+      applyMcZoom();
+
+      document.getElementById('mcPageLabel').textContent = `${mcCurrentPage + 1} / ${mcPages.length} (${pg.name})`;
+      document.getElementById('mcPrevPage').disabled = mcCurrentPage === 0;
+      document.getElementById('mcNextPage').disabled = mcCurrentPage >= mcPages.length - 1;
+      document.getElementById('mcPageNav').style.display = mcPages.length > 1 ? 'flex' : 'none';
+
+      // Render numbered boxes on current page
+      const overlay = document.getElementById('mcOverlay');
+      // Compute global starting index across previous pages so numbering stays intuitive
+      let globalOffset = 0;
+      for (let i = 0; i < mcCurrentPage; i++) globalOffset += mcPages[i].boxes.length;
+
+      overlay.innerHTML = pg.boxes.map((b, idx) => {
+        const left = (b.x0 * 100).toFixed(3);
+        const top = (b.y0 * 100).toFixed(3);
+        const width = ((b.x1 - b.x0) * 100).toFixed(3);
+        const height = ((b.y1 - b.y0) * 100).toFixed(3);
+        return `
+          <div class="mc-box" style="left:${left}%;top:${top}%;width:${width}%;height:${height}%;">
+            <span class="mc-box-label">#${globalOffset + idx + 1}</span>
+            <button type="button" class="mc-box-del" data-mc-del-box="${idx}" title="이 문항 박스 삭제">×</button>
+          </div>
+        `;
+      }).join('');
+
+      const total = getMcTotalBoxes();
+      const pillTxt = mcPages.length > 1
+        ? `이 사진 ${pg.boxes.length}개 · 전체 ${total}개 문항`
+        : `총 ${total}개 문항 지정됨`;
+      document.getElementById('mcBoxCountPill').textContent = pillTxt;
+
+      const runBtn = document.getElementById('mcRunOcrBtn');
+      runBtn.disabled = total === 0;
+      runBtn.textContent = `✨ 선택한 ${total}개 문항 일괄 OCR 실행`;
+
+      document.getElementById('mcUndoBtn').disabled = pg.boxes.length === 0;
+      document.getElementById('mcClearPageBtn').disabled = pg.boxes.length === 0;
+    }
+
+    function openMultiCropStudio(loadedImages) {
+      mcPages = loadedImages.map(it => ({
+        name: it.name,
+        imgEl: it.imgEl,
+        naturalW: it.imgEl.naturalWidth || it.imgEl.width,
+        naturalH: it.imgEl.naturalHeight || it.imgEl.height,
+        boxes: []
+      }));
+      mcCurrentPage = 0;
+      mcZoomMode = 'fit';
+      mcPanMode = false;
+      document.getElementById('mcStage').classList.remove('pan-mode');
+      document.getElementById('mcPanToggle').classList.remove('btn-primary');
+      document.getElementById('mcActiveRect').style.display = 'none';
+      document.getElementById('multiCropModal').classList.add('open');
+      requestAnimationFrame(() => renderMcPage());
+    }
+
+    function closeMultiCropStudio() {
+      document.getElementById('multiCropModal').classList.remove('open');
+      mcDrag.active = false;
+      document.getElementById('mcActiveRect').style.display = 'none';
+    }
+
+    function setupMultiCropEvents() {
+      const stage = document.getElementById('mcStage');
+      const imgEl = document.getElementById('mcImg');
+      const activeRect = document.getElementById('mcActiveRect');
+
+      const getStagePos = (e) => {
+        const bounds = imgEl.getBoundingClientRect();
+        const cx = e.touches ? e.touches[0].clientX : e.clientX;
+        const cy = e.touches ? e.touches[0].clientY : e.clientY;
+        return {
+          x: Math.max(0, Math.min(bounds.width, cx - bounds.left)),
+          y: Math.max(0, Math.min(bounds.height, cy - bounds.top)),
+          bw: bounds.width || 1,
+          bh: bounds.height || 1
+        };
+      };
+
+      const onStart = (e) => {
+        if (mcPanMode) return;
+        if (e.target.closest('.mc-box-del')) return;
+        if (e.touches && e.touches.length > 1) return; // Allow 2-finger pinch/scroll
+        e.preventDefault();
+        const p = getStagePos(e);
+        mcDrag = { active: true, startX: p.x, startY: p.y, x: p.x, y: p.y, w: 0, h: 0 };
+        activeRect.style.display = 'block';
+        activeRect.style.left = `${p.x}px`;
+        activeRect.style.top = `${p.y}px`;
+        activeRect.style.width = '0px';
+        activeRect.style.height = '0px';
+      };
+
+      const onMove = (e) => {
+        if (!mcDrag.active) return;
+        if (e.touches && e.touches.length > 1) {
+          mcDrag.active = false;
+          activeRect.style.display = 'none';
+          return;
+        }
+        e.preventDefault();
+        const p = getStagePos(e);
+        const x = Math.min(mcDrag.startX, p.x);
+        const y = Math.min(mcDrag.startY, p.y);
+        const w = Math.abs(p.x - mcDrag.startX);
+        const h = Math.abs(p.y - mcDrag.startY);
+        mcDrag.x = x; mcDrag.y = y; mcDrag.w = w; mcDrag.h = h;
+
+        activeRect.style.left = `${x}px`;
+        activeRect.style.top = `${y}px`;
+        activeRect.style.width = `${w}px`;
+        activeRect.style.height = `${h}px`;
+      };
+
+      const onEnd = () => {
+        if (!mcDrag.active) return;
+        mcDrag.active = false;
+        activeRect.style.display = 'none';
+
+        const bw = imgEl.clientWidth || 1;
+        const bh = imgEl.clientHeight || 1;
+        if (mcDrag.w >= 18 && mcDrag.h >= 18 && mcPages[mcCurrentPage]) {
+          mcPages[mcCurrentPage].boxes.push({
+            x0: Math.max(0, Math.min(1, mcDrag.x / bw)),
+            y0: Math.max(0, Math.min(1, mcDrag.y / bh)),
+            x1: Math.max(0, Math.min(1, (mcDrag.x + mcDrag.w) / bw)),
+            y1: Math.max(0, Math.min(1, (mcDrag.y + mcDrag.h) / bh))
+          });
+          renderMcPage();
+        }
+      };
+
+      stage.addEventListener('mousedown', onStart);
+      window.addEventListener('mousemove', onMove);
+      window.addEventListener('mouseup', onEnd);
+      stage.addEventListener('touchstart', onStart, { passive: false });
+      window.addEventListener('touchmove', onMove, { passive: false });
+      window.addEventListener('touchend', onEnd);
+
+      // Delete individual box
+      document.getElementById('mcOverlay').addEventListener('click', (e) => {
+        const del = e.target.closest('[data-mc-del-box]');
+        if (!del) return;
+        e.stopPropagation();
+        const idx = parseInt(del.dataset.mcDelBox, 10);
+        if (mcPages[mcCurrentPage] && idx >= 0 && idx < mcPages[mcCurrentPage].boxes.length) {
+          mcPages[mcCurrentPage].boxes.splice(idx, 1);
+          renderMcPage();
+        }
+      });
+
+      document.getElementById('mcPrevPage').addEventListener('click', () => {
+        if (mcCurrentPage > 0) { mcCurrentPage--; renderMcPage(); }
+      });
+      document.getElementById('mcNextPage').addEventListener('click', () => {
+        if (mcCurrentPage < mcPages.length - 1) { mcCurrentPage++; renderMcPage(); }
+      });
+
+      document.querySelectorAll('[data-mc-zoom]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          mcZoomMode = btn.dataset.mcZoom === 'fit' ? 'fit' : parseFloat(btn.dataset.mcZoom);
+          applyMcZoom();
+        });
+      });
+
+      document.getElementById('mcPanToggle').addEventListener('click', () => {
+        mcPanMode = !mcPanMode;
+        document.getElementById('mcStage').classList.toggle('pan-mode', mcPanMode);
+        document.getElementById('mcPanToggle').classList.toggle('btn-primary', mcPanMode);
+      });
+
+      document.getElementById('mcAddFullBtn').addEventListener('click', () => {
+        if (!mcPages[mcCurrentPage]) return;
+        mcPages[mcCurrentPage].boxes.push({ x0: 0, y0: 0, x1: 1, y1: 1 });
+        renderMcPage();
+      });
+
+      document.getElementById('mcUndoBtn').addEventListener('click', () => {
+        if (!mcPages[mcCurrentPage] || !mcPages[mcCurrentPage].boxes.length) return;
+        mcPages[mcCurrentPage].boxes.pop();
+        renderMcPage();
+      });
+
+      document.getElementById('mcClearPageBtn').addEventListener('click', () => {
+        if (!mcPages[mcCurrentPage]) return;
+        mcPages[mcCurrentPage].boxes = [];
+        renderMcPage();
+      });
+
+      document.getElementById('mcCloseBtn').addEventListener('click', closeMultiCropStudio);
+      document.getElementById('mcCancelBtn').addEventListener('click', closeMultiCropStudio);
+
+      document.getElementById('mcRunOcrBtn').addEventListener('click', async () => {
+        const items = [];
+        let seq = 1;
+        for (const pg of mcPages) {
+          const baseName = pg.name.replace(/\.(png|jpe?g|webp|bmp)$/i, '');
+          for (const b of pg.boxes) {
+            const sx = Math.max(0, Math.round(b.x0 * pg.naturalW));
+            const sy = Math.max(0, Math.round(b.y0 * pg.naturalH));
+            const sw = Math.max(10, Math.round((b.x1 - b.x0) * pg.naturalW));
+            const sh = Math.max(10, Math.round((b.y1 - b.y0) * pg.naturalH));
+            items.push({
+              name: `${baseName} #${seq}`,
+              imgEl: pg.imgEl,
+              cropBox: { sx, sy, sw, sh }
+            });
+            seq++;
+          }
+        }
+        if (!items.length) return;
+        closeMultiCropStudio();
+        await processQuestionImageItems(items);
+      });
+
+      window.addEventListener('resize', () => {
+        if (document.getElementById('multiCropModal').classList.contains('open')) {
+          applyMcZoom();
+        }
+      });
+    }
+
+    function isLikelyPhotoBox(canvas, bg, box) {
+      const W = canvas.width;
+      const H = canvas.height;
+      const x0 = Math.max(0, Math.floor(box.x0));
+      const y0 = Math.max(0, Math.floor(box.y0));
+      const x1 = Math.min(W, Math.ceil(box.x1));
+      const y1 = Math.min(H, Math.ceil(box.y1));
+      const fw = x1 - x0;
+      const fh = y1 - y0;
+      if (fw < 55 || fh < 45) return false;
+      if ((fw * fh) / (W * H) >= 0.90) return false;
+
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      const data = ctx.getImageData(x0, y0, fw, fh).data;
+      const bgR = bg?.[0] ?? 255;
+      const bgG = bg?.[1] ?? 255;
+      const bgB = bg?.[2] ?? 255;
+
+      let totalInk = 0;
+      let blankRows = 0;
+      for (let y = 0; y < fh; y++) {
+        let rInk = 0;
+        const rowOff = y * fw * 4;
+        for (let x = 0; x < fw; x++) {
+          const idx = rowOff + x * 4;
+          const dr = Math.abs(data[idx] - bgR);
+          const dg = Math.abs(data[idx + 1] - bgG);
+          const db = Math.abs(data[idx + 2] - bgB);
+          if (dr > 26 || dg > 26 || db > 26) rInk++;
+        }
+        totalInk += rInk;
+        if (rInk / fw < 0.08) blankRows++;
+      }
+      const fullFill = totalInk / Math.max(1, fw * fh);
+      const blankRowRatio = blankRows / Math.max(1, fh);
+      return fullFill >= 0.50 && blankRowRatio < 0.22;
+    }
+
     async function handleQuestionImageFiles(files) {
       const allArr = Array.from(files || []);
       const pdfFiles = allArr.filter(f => f.name && f.name.toLowerCase().endsWith('.pdf'));
@@ -3303,6 +3807,38 @@
         showToast('이미지 파일(JPG, PNG, WEBP)을 선택해 주세요.', 'error');
         return;
       }
+
+      if (imgqUploadMode === 'multicrop') {
+        try {
+          const loaded = [];
+          for (let i = 0; i < imgFiles.length; i++) {
+            const f = imgFiles[i];
+            const imgEl = await loadImageElementFromFile(f);
+            loaded.push({ name: f.name || `사진 ${i + 1}`, imgEl });
+          }
+          openMultiCropStudio(loaded);
+        } catch (err) {
+          showToast('이미지 불러오기 실패: ' + err.message, 'error');
+        }
+        return;
+      }
+
+      // Single-question immediate OCR mode
+      try {
+        const items = [];
+        for (let i = 0; i < imgFiles.length; i++) {
+          const f = imgFiles[i];
+          const imgEl = await loadImageElementFromFile(f);
+          items.push({ name: f.name || `캡처 이미지 ${i + 1}`, imgEl, cropBox: null });
+        }
+        await processQuestionImageItems(items);
+      } catch (err) {
+        showToast('이미지 불러오기 실패: ' + err.message, 'error');
+      }
+    }
+
+    async function processQuestionImageItems(items) {
+      if (!items || !items.length) return;
 
       const engine = document.getElementById('imgqOcrEngine').value;
       const autoCrop = document.getElementById('optImgAutoCrop').checked;
@@ -3331,6 +3867,9 @@
       pBar.style.width = '5%';
       pPct.textContent = '5%';
 
+      let addedCount = 0;
+      let failedCount = 0;
+
       try {
         let tessWorker = null;
         if (engine === 'tesseract') {
@@ -3356,213 +3895,235 @@
           tessWorker = await getOcrWorker();
         }
 
-        let addedCount = 0;
-
-        for (let i = 0; i < imgFiles.length; i++) {
-          const file = imgFiles[i];
-          const fname = file.name || `캡처 이미지 ${i + 1}`;
-          const basePct = Math.round((i / imgFiles.length) * 100);
-          pText.textContent = `[${fname}] (${i + 1} / ${imgFiles.length}) 임상 사진 영역 분석 중...`;
+        for (let i = 0; i < items.length; i++) {
+          const item = items[i];
+          const fname = item.name || `문항 ${i + 1}`;
+          const basePct = Math.round((i / items.length) * 100);
+          pText.textContent = `[${fname}] (${i + 1} / ${items.length}) 임상 사진 영역 분석 중...`;
           pBar.style.width = `${Math.max(8, basePct)}%`;
           pPct.textContent = `${Math.max(8, basePct)}%`;
 
-          const imgEl = await loadImageElementFromFile(file);
+          try {
+            const imgEl = item.imgEl;
+            const natW = imgEl.naturalWidth || imgEl.width;
+            const natH = imgEl.naturalHeight || imgEl.height;
+            const sx = item.cropBox ? item.cropBox.sx : 0;
+            const sy = item.cropBox ? item.cropBox.sy : 0;
+            const sw = item.cropBox ? item.cropBox.sw : natW;
+            const sh = item.cropBox ? item.cropBox.sh : natH;
 
-          // Draw onto working canvas (cap at 1800px max side)
-          const maxWork = 1800;
-          let cw = imgEl.naturalWidth || imgEl.width;
-          let ch = imgEl.naturalHeight || imgEl.height;
-          if (cw > maxWork || ch > maxWork) {
-            if (cw >= ch) { ch = Math.round((ch * maxWork) / cw); cw = maxWork; }
-            else { cw = Math.round((cw * maxWork) / ch); ch = maxWork; }
-          }
-          const workCanvas = document.createElement('canvas');
-          workCanvas.width = cw;
-          workCanvas.height = ch;
-          const wctx = workCanvas.getContext('2d', { willReadFrequently: true });
-          wctx.fillStyle = '#ffffff';
-          wctx.fillRect(0, 0, cw, ch);
-          wctx.drawImage(imgEl, 0, 0, cw, ch);
-
-          const fullPageDataUrl = await compressImageDataUrl(workCanvas.toDataURL('image/jpeg', 0.88), 1400, 0.86);
-
-          // Step 1: Detect embedded clinical photo boxes locally
-          let photoBoxes = [];
-          let bg = [255, 255, 255];
-          const extractedImages = [];
-
-          if (autoCrop || detectColor) {
-            const det = detectPhotoRegionsFromCanvas(workCanvas);
-            bg = det.bg;
-            photoBoxes = det.boxes;
-            if (autoCrop) {
-              for (const box of photoBoxes) {
-                extractedImages.push(cropBoxFromCanvas(workCanvas, box));
-              }
+            // Upscale small cropped regions cleanly so small Korean exam text & blue ink read accurately
+            let cw = sw;
+            let ch = sh;
+            const maxWork = 1800;
+            if (cw > maxWork || ch > maxWork) {
+              if (cw >= ch) { ch = Math.round((ch * maxWork) / cw); cw = maxWork; }
+              else { cw = Math.round((cw * maxWork) / ch); ch = maxWork; }
+            } else if (Math.max(cw, ch) < 920) {
+              const up = Math.min(2.4, 960 / Math.max(cw, ch));
+              cw = Math.round(cw * up);
+              ch = Math.round(ch * up);
             }
-          }
 
-          let stem = '';
-          let choices = [];
-          let answer = '';
-          let explanation = '';
-          let answerChoiceIndex = -1;
-          let colorDetected = false;
-          let ocrBadgeText = '';
+            const workCanvas = document.createElement('canvas');
+            workCanvas.width = cw;
+            workCanvas.height = ch;
+            const wctx = workCanvas.getContext('2d', { willReadFrequently: true });
+            wctx.fillStyle = '#ffffff';
+            wctx.fillRect(0, 0, cw, ch);
+            wctx.imageSmoothingEnabled = true;
+            wctx.imageSmoothingQuality = 'high';
+            wctx.drawImage(imgEl, sx, sy, sw, sh, 0, 0, cw, ch);
 
-          // Step 2: Run selected OCR engine
-          if (engine === 'gemini' && geminiCfg) {
-            const midPct = Math.round(((i + 0.35) / imgFiles.length) * 100);
-            pText.textContent = `[${fname}] (${i + 1} / ${imgFiles.length}) ✨ Gemini Vision 고정밀 인식 중...`;
-            pBar.style.width = `${Math.max(12, midPct)}%`;
-            pPct.textContent = `${Math.max(12, midPct)}%`;
+            const fullPageDataUrl = await compressImageDataUrl(workCanvas.toDataURL('image/jpeg', 0.90), 1400, 0.88);
 
-            const { parsed: g } = await callGeminiVisionOcr(fullPageDataUrl, geminiCfg, {
-              detectColor
-            });
+            // Step 1: Detect embedded clinical photo boxes locally
+            let photoBoxes = [];
+            let bg = [255, 255, 255];
+            const extractedImages = [];
 
-            stem = String(g.stem || '').trim();
-            choices = Array.isArray(g.choices)
-              ? g.choices.map(x => cleanChoiceText(String(x || ''))).filter(Boolean)
-              : [];
-
-            // Fallback photo crop using Gemini bounding boxes first (so blue pixel detector masks all photos cleanly)
-            if (autoCrop && extractedImages.length === 0 && Array.isArray(g.photo_boxes) && g.photo_boxes.length > 0) {
-              for (const b of g.photo_boxes) {
-                if (!Array.isArray(b) || b.length !== 4) continue;
-                const [ymin, xmin, ymax, xmax] = b.map(Number);
-                if ([ymin, xmin, ymax, xmax].some(v => Number.isNaN(v))) continue;
-                const x0 = Math.max(0, Math.round((xmin / 1000) * cw));
-                const y0 = Math.max(0, Math.round((ymin / 1000) * ch));
-                const x1 = Math.min(cw, Math.round((xmax / 1000) * cw));
-                const y1 = Math.min(ch, Math.round((ymax / 1000) * ch));
-                const bw = x1 - x0;
-                const bh = y1 - y0;
-                if (bw >= 60 && bh >= 60 && (bw * bh) / (cw * ch) < 0.90) {
-                  photoBoxes.push({ x0, y0, x1, y1 });
-                  extractedImages.push(cropBoxFromCanvas(workCanvas, { x0, y0, x1, y1 }));
+            if (autoCrop || detectColor) {
+              const det = detectPhotoRegionsFromCanvas(workCanvas);
+              bg = det.bg;
+              photoBoxes = det.boxes;
+              if (autoCrop) {
+                for (const box of photoBoxes) {
+                  extractedImages.push(cropBoxFromCanvas(workCanvas, box));
                 }
               }
             }
 
-            // Dual Blue Answer Choice Detection:
-            // (1) Deterministic pixel-level blue ink detector on original canvas
-            let pixelBlueIdx = -1;
-            if (detectColor && choices.length >= 2) {
-              const pixDet = detectBlueChoiceOnCanvas(workCanvas, bg, photoBoxes, choices.length, g.choice_y_ranges);
-              if (pixDet && pixDet.choiceIndex >= 0 && pixDet.choiceIndex < choices.length) {
-                pixelBlueIdx = pixDet.choiceIndex;
+            let stem = '';
+            let choices = [];
+            let answer = '';
+            let explanation = '';
+            let answerChoiceIndex = -1;
+            let colorDetected = false;
+            let ocrBadgeText = '';
+
+            // Step 2: Run selected OCR engine
+            if (engine === 'gemini' && geminiCfg) {
+              const midPct = Math.round(((i + 0.35) / items.length) * 100);
+              pText.textContent = `[${fname}] (${i + 1} / ${items.length}) ✨ Gemini Vision 고정밀 인식 중...`;
+              pBar.style.width = `${Math.max(12, midPct)}%`;
+              pPct.textContent = `${Math.max(12, midPct)}%`;
+
+              const { parsed: g } = await callGeminiVisionOcr(fullPageDataUrl, geminiCfg, {
+                detectColor
+              });
+
+              stem = String(g.stem || '').trim();
+              choices = Array.isArray(g.choices)
+                ? g.choices.map(x => cleanChoiceText(String(x || ''))).filter(Boolean)
+                : [];
+
+              // Fallback photo crop using Gemini bounding boxes, verified against text false-positives
+              if (autoCrop && extractedImages.length === 0 && Array.isArray(g.photo_boxes) && g.photo_boxes.length > 0) {
+                for (const b of g.photo_boxes) {
+                  if (!Array.isArray(b) || b.length !== 4) continue;
+                  const [ymin, xmin, ymax, xmax] = b.map(Number);
+                  if ([ymin, xmin, ymax, xmax].some(v => Number.isNaN(v))) continue;
+                  const x0 = Math.max(0, Math.round((xmin / 1000) * cw));
+                  const y0 = Math.max(0, Math.round((ymin / 1000) * ch));
+                  const x1 = Math.min(cw, Math.round((xmax / 1000) * cw));
+                  const y1 = Math.min(ch, Math.round((ymax / 1000) * ch));
+                  const candBox = { x0, y0, x1, y1 };
+                  if (isLikelyPhotoBox(workCanvas, bg, candBox)) {
+                    photoBoxes.push(candBox);
+                    extractedImages.push(cropBoxFromCanvas(workCanvas, candBox));
+                  }
+                }
               }
-            }
 
-            // (2) Gemini vision blue choice detection (1-based blue_choice_number + choice_colors array)
-            let aiBlueIdx = -1;
-            if (detectColor && choices.length >= 2) {
-              const bNum = parseInt(g.blue_choice_number, 10);
-              if (!Number.isNaN(bNum) && bNum >= 1 && bNum <= choices.length) {
-                aiBlueIdx = bNum - 1;
-              } else if (Array.isArray(g.choice_colors) && g.choice_colors.length === choices.length) {
-                const blueIndices = [];
-                g.choice_colors.forEach((col, ci) => {
-                  if (/blue|cyan|navy|파란|파랑|청색/i.test(String(col || ''))) blueIndices.push(ci);
-                });
-                if (blueIndices.length === 1) aiBlueIdx = blueIndices[0];
+              // Dual Blue Answer Choice Detection:
+              let pixelBlueIdx = -1;
+              if (detectColor && choices.length >= 2) {
+                const pixDet = detectBlueChoiceOnCanvas(workCanvas, bg, photoBoxes, choices.length, g.choice_y_ranges);
+                if (pixDet && pixDet.choiceIndex >= 0 && pixDet.choiceIndex < choices.length) {
+                  pixelBlueIdx = pixDet.choiceIndex;
+                }
               }
-            }
 
-            if (pixelBlueIdx >= 0) {
-              answerChoiceIndex = pixelBlueIdx;
-              colorDetected = true;
-            } else if (aiBlueIdx >= 0) {
-              answerChoiceIndex = aiBlueIdx;
-              colorDetected = true;
-            }
-
-            if (answerChoiceIndex >= 0) {
-              answer = `${answerChoiceIndex + 1}번: ${choices[answerChoiceIndex]}`;
-            }
-
-            ocrBadgeText = '✨ Gemini OCR';
-
-            // Gentle pacing for batch uploads to stay well within free-tier RPM limits
-            if (i < imgFiles.length - 1) {
-              await sleepMs(1100);
-            }
-          } else if (engine === 'tesseract' && tessWorker) {
-            const ocrScale = cw < 950 ? Math.min(2.0, 1100 / cw) : 1.0;
-            const ocrCanvas = document.createElement('canvas');
-            ocrCanvas.width = Math.round(cw * ocrScale);
-            ocrCanvas.height = Math.round(ch * ocrScale);
-            const octx = ocrCanvas.getContext('2d');
-            octx.imageSmoothingEnabled = true;
-            octx.imageSmoothingQuality = 'high';
-            octx.drawImage(workCanvas, 0, 0, ocrCanvas.width, ocrCanvas.height);
-
-            if (photoBoxes.length > 0) {
-              octx.fillStyle = `rgb(${bg[0]}, ${bg[1]}, ${bg[2]})`;
-              for (const b of photoBoxes) {
-                octx.fillRect(
-                  Math.max(0, Math.floor(b.x0 * ocrScale) - 3),
-                  Math.max(0, Math.floor(b.y0 * ocrScale) - 3),
-                  Math.ceil((b.x1 - b.x0) * ocrScale) + 6,
-                  Math.ceil((b.y1 - b.y0) * ocrScale) + 6
-                );
+              let aiBlueIdx = -1;
+              if (detectColor && choices.length >= 2) {
+                const bNum = parseInt(g.blue_choice_number, 10);
+                if (!Number.isNaN(bNum) && bNum >= 1 && bNum <= choices.length) {
+                  aiBlueIdx = bNum - 1;
+                } else if (Array.isArray(g.choice_colors) && g.choice_colors.length === choices.length) {
+                  const blueIndices = [];
+                  g.choice_colors.forEach((col, ci) => {
+                    if (/blue|cyan|navy|파란|파랑|청색/i.test(String(col || ''))) blueIndices.push(ci);
+                  });
+                  if (blueIndices.length === 1) aiBlueIdx = blueIndices[0];
+                }
               }
-            }
 
-            ocrProgressCallback = (m) => {
-              if (m && m.status === 'recognizing text' && typeof m.progress === 'number') {
-                const overall = Math.round(((i + m.progress) / imgFiles.length) * 100);
-                pText.textContent = `[${fname}] (${i + 1} / ${imgFiles.length}) 브라우저 OCR 중...`;
-                pBar.style.width = `${overall}%`;
-                pPct.textContent = `${overall}%`;
+              if (pixelBlueIdx >= 0) {
+                answerChoiceIndex = pixelBlueIdx;
+                colorDetected = true;
+              } else if (aiBlueIdx >= 0) {
+                answerChoiceIndex = aiBlueIdx;
+                colorDetected = true;
               }
-            };
 
-            const res = await tessWorker.recognize(ocrCanvas);
-            const built = buildLinesAndDetectColoredAnswer(res.data, workCanvas, ocrScale, bg, detectColor);
-            const parsed = parseQuestionText(built.text);
+              if (answerChoiceIndex >= 0) {
+                answer = `${answerChoiceIndex + 1}번: ${choices[answerChoiceIndex]}`;
+              }
 
-            stem = parsed.stem;
-            choices = parsed.choices;
-            answer = parsed.detectedDisease || '';
+              ocrBadgeText = '✨ Gemini OCR';
 
-            if (built.coloredChoiceIndex >= 0 && built.coloredChoiceIndex < choices.length) {
-              answerChoiceIndex = built.coloredChoiceIndex;
-              answer = choices[built.coloredChoiceIndex];
-              colorDetected = true;
+              // Gentle pacing for batch uploads
+              if (i < items.length - 1) {
+                await sleepMs(1200);
+              }
+            } else if (engine === 'tesseract' && tessWorker) {
+              const ocrScale = cw < 950 ? Math.min(2.0, 1100 / cw) : 1.0;
+              const ocrCanvas = document.createElement('canvas');
+              ocrCanvas.width = Math.round(cw * ocrScale);
+              ocrCanvas.height = Math.round(ch * ocrScale);
+              const octx = ocrCanvas.getContext('2d');
+              octx.imageSmoothingEnabled = true;
+              octx.imageSmoothingQuality = 'high';
+              octx.drawImage(workCanvas, 0, 0, ocrCanvas.width, ocrCanvas.height);
+
+              if (photoBoxes.length > 0) {
+                octx.fillStyle = `rgb(${bg[0]}, ${bg[1]}, ${bg[2]})`;
+                for (const b of photoBoxes) {
+                  octx.fillRect(
+                    Math.max(0, Math.floor(b.x0 * ocrScale) - 3),
+                    Math.max(0, Math.floor(b.y0 * ocrScale) - 3),
+                    Math.ceil((b.x1 - b.x0) * ocrScale) + 6,
+                    Math.ceil((b.y1 - b.y0) * ocrScale) + 6
+                  );
+                }
+              }
+
+              ocrProgressCallback = (m) => {
+                if (m && m.status === 'recognizing text' && typeof m.progress === 'number') {
+                  const overall = Math.round(((i + m.progress) / items.length) * 100);
+                  pText.textContent = `[${fname}] (${i + 1} / ${items.length}) 브라우저 OCR 중...`;
+                  pBar.style.width = `${overall}%`;
+                  pPct.textContent = `${overall}%`;
+                }
+              };
+
+              const res = await tessWorker.recognize(ocrCanvas);
+              const built = buildLinesAndDetectColoredAnswer(res.data, workCanvas, ocrScale, bg, detectColor);
+              const parsed = parseQuestionText(built.text);
+
+              stem = parsed.stem;
+              choices = parsed.choices;
+              answer = parsed.detectedDisease || '';
+
+              if (built.coloredChoiceIndex >= 0 && built.coloredChoiceIndex < choices.length) {
+                answerChoiceIndex = built.coloredChoiceIndex;
+                answer = choices[built.coloredChoiceIndex];
+                colorDetected = true;
+              }
+              ocrBadgeText = '브라우저 OCR';
             }
-            ocrBadgeText = '브라우저 OCR';
+
+            // If no embedded photo was extracted and OCR is off (or found almost no text), attach full image
+            if (extractedImages.length === 0 && (engine === 'none' || (stem.length < 15 && choices.length === 0))) {
+              extractedImages.push(fullPageDataUrl);
+            }
+
+            imgqPreviewCards.push({
+              _include: true,
+              _filename: fname,
+              _ocrBadge: ocrBadgeText,
+              _autoCropped: photoBoxes.length > 0,
+              _colorDetected: colorDetected,
+              deck: deckName,
+              stem,
+              choices,
+              answer,
+              answerChoiceIndex,
+              explanation,
+              images: extractedImages,
+              pageImage: fullPageDataUrl,
+              sourcePage: null
+            });
+            addedCount++;
+            // Live-update preview as each item finishes so progress is never lost
+            renderImgqPreview();
+          } catch (itemErr) {
+            console.error(`Item [${fname}] failed:`, itemErr);
+            failedCount++;
+            showToast(`[${fname}] 인식 실패: ${itemErr.message}`, 'error');
+            // Stop immediately on hard API key auth failure
+            if (/API 키 오류|인증 실패/i.test(itemErr.message || '')) break;
           }
-
-          // If no embedded photo was extracted and OCR is off (or found almost no text), attach full image
-          if (extractedImages.length === 0 && (engine === 'none' || (stem.length < 15 && choices.length === 0))) {
-            extractedImages.push(fullPageDataUrl);
-          }
-
-          imgqPreviewCards.push({
-            _include: true,
-            _filename: fname,
-            _ocrBadge: ocrBadgeText,
-            _autoCropped: photoBoxes.length > 0,
-            _colorDetected: colorDetected,
-            deck: deckName,
-            stem,
-            choices,
-            answer,
-            answerChoiceIndex,
-            explanation,
-            images: extractedImages,
-            pageImage: fullPageDataUrl,
-            sourcePage: null
-          });
-          addedCount++;
         }
 
         pBar.style.width = '100%';
         pPct.textContent = '100%';
         renderImgqPreview();
-        showToast(`사진 문제 ${addedCount}장이 자동 분류되었습니다.`, 'success');
+        if (addedCount > 0 && failedCount === 0) {
+          showToast(`총 ${addedCount}개 문항이 자동 분류되었습니다.`, 'success');
+        } else if (addedCount > 0 && failedCount > 0) {
+          showToast(`${addedCount}개 성공, ${failedCount}개 실패했습니다.`, 'info');
+        }
       } catch (err) {
         console.error(err);
         showToast('이미지 분석 오류: ' + err.message, 'error');
@@ -3617,7 +4178,7 @@
                       <input type="checkbox" data-imgq-toggle="${idx}" ${c._include ? 'checked' : ''} />
                       <strong>${escapeHtml(c._filename || '이미지')}</strong>
                     </label>
-                    <span class="pill ${c._autoCropped ? 'pill-blue' : 'pill-amber'}">${c._autoCropped ? '임상 사진 자동 추출' : '사진 수동 자르기 가능'}</span>
+                    <span class="pill ${c._autoCropped ? 'pill-blue' : 'pill-amber'}">${c._autoCropped ? '임상 사진 자동 추출' : '텍스트 문항'}</span>
                     ${c._ocrBadge ? `<span class="pill pill-green">${escapeHtml(c._ocrBadge)}</span>` : ''}
                     ${c._colorDetected ? `<span class="pill pill-green">🔵 파란 정답(${c.answerChoiceIndex + 1}번) 감지</span>` : ''}
                   </div>
@@ -4957,6 +5518,12 @@
         btn.addEventListener('click', () => switchImportSubtab(btn.dataset.importTab));
       });
 
+      // Image Question Upload Mode Toggle (Multi-Crop vs Single)
+      document.querySelectorAll('#imgqUploadModeSeg .mode-seg-btn').forEach(btn => {
+        btn.addEventListener('click', () => setImgqUploadMode(btn.dataset.imgqMode));
+      });
+      setImgqUploadMode(imgqUploadMode);
+
       // Image Question Dropzone & Preview Actions
       const imgqDrop = document.getElementById('imgqDropzone');
       const imgqInput = document.getElementById('imgqFileInput');
@@ -5415,8 +5982,21 @@
         if (e.key === 'Escape') {
           document.getElementById('lightbox').classList.remove('open');
           document.getElementById('cropModal').classList.remove('open');
+          closeMultiCropStudio();
           closeEditModal();
           return;
+        }
+
+        // Ctrl+Z undo last box in Multi-Crop Studio
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+          if (document.getElementById('multiCropModal').classList.contains('open')) {
+            e.preventDefault();
+            if (mcPages[mcCurrentPage] && mcPages[mcCurrentPage].boxes.length) {
+              mcPages[mcCurrentPage].boxes.pop();
+              renderMcPage();
+            }
+            return;
+          }
         }
 
         // Ctrl+Enter in Quick Paste tab
@@ -5466,6 +6046,7 @@
 
       bindEvents();
       setupCropEvents();
+      setupMultiCropEvents();
       renderGhSyncUI();
       renderGeminiUI();
       refreshAllUI();
