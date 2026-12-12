@@ -343,6 +343,44 @@
       gap: 8px;
       flex-wrap: wrap;
     }
+    .study-nav-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: var(--bg-soft);
+      padding: 3px 5px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+    .study-nav-btn {
+      padding: 4px 10px;
+      font-size: 0.84rem;
+      font-weight: 800;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text);
+      cursor: pointer;
+      transition: all 0.14s ease;
+      line-height: 1.25;
+    }
+    .study-nav-btn:hover:not(:disabled) {
+      border-color: var(--primary);
+      background: var(--primary-soft);
+      color: var(--primary);
+    }
+    .study-nav-btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+    .study-nav-pos {
+      font-size: 0.8rem;
+      font-weight: 800;
+      color: var(--text);
+      min-width: 48px;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+    }
     .study-card-body {
       padding: 12px 14px;
     }
@@ -1545,12 +1583,13 @@
       <div class="card-box mt-3">
         <h3 style="font-size: 1.02rem; margin-bottom: 10px;">키보드 단축키 안내 (PC / 태블릿 키보드)</h3>
         <div class="row" style="gap: 16px; font-size: 0.88rem; color: var(--text-muted);">
+          <span><span class="kbd">←</span> / <span class="kbd">→</span> 이전 / 다음 문제 바로 이동</span>
           <span><span class="kbd">1</span>-<span class="kbd">5</span> 객관식 선지 선택 (즉시 채점)</span>
           <span><span class="kbd">Space</span> / <span class="kbd">Enter</span> 다음 문제 (주관식 정답 확인)</span>
           <span><span class="kbd">1</span> / <span class="kbd">2</span> 주관식 틀림 / 맞음</span>
           <span><span class="kbd">H</span> 발문 토글</span>
           <span><span class="kbd">C</span> 선지 토글</span>
-          <span><span class="kbd">←</span> / <span class="kbd">→</span> 여러 사진 전환</span>
+          <span><span class="kbd">[</span> / <span class="kbd">]</span> 여러 사진 전환</span>
         </div>
       </div>
     </section>
@@ -1725,6 +1764,8 @@
 
     // Study session state
     let studyQueue = [];
+    let studyIndex = 0;
+    let sessionResults = new Map(); // cardId -> { isRevealed, selectedMcqIdx, currentGradeResult }
     let currentCard = null;
     let currentImgIdx = 0;
     let showStemHint = true;
@@ -4817,7 +4858,7 @@
     }
 
     /* ============================================================
-       8. STUDY ENGINE (즉시 채점 · 맞음/틀림 전용)
+       8. STUDY ENGINE (즉시 채점 · 맞음/틀림 · 자유 이동)
     ============================================================ */
     function buildStudySession() {
       clearAutoNextTimer();
@@ -4839,22 +4880,58 @@
 
       sessionCorrect = 0;
       sessionWrong = 0;
+      sessionResults = new Map();
       studyQueue = list;
-      nextStudyCard();
+      studyIndex = 0;
+      loadStudyCardAt(0);
     }
 
-    function nextStudyCard() {
+    function loadStudyCardAt(idx, shouldScrollTop = true) {
       clearAutoNextTimer();
-      currentCard = studyQueue.length ? studyQueue[0] : null;
+      if (!studyQueue.length) {
+        studyIndex = 0;
+        currentCard = null;
+        isRevealed = false;
+        selectedMcqIdx = null;
+        currentGradeResult = null;
+        renderStudyStage();
+        return;
+      }
+
+      if (idx < 0) idx = 0;
+      if (idx >= studyQueue.length) {
+        studyIndex = studyQueue.length;
+        currentCard = null;
+        isRevealed = false;
+        selectedMcqIdx = null;
+        currentGradeResult = null;
+        renderStudyStage();
+        if (shouldScrollTop) window.scrollTo(0, 0);
+        return;
+      }
+
+      studyIndex = idx;
+      currentCard = studyQueue[studyIndex];
       currentImgIdx = 0;
       showStemHint = document.getElementById('defaultShowStem').checked;
       showChoiceHint = document.getElementById('defaultShowChoices').checked;
-      isRevealed = false;
-      selectedMcqIdx = null;
-      currentGradeResult = null;
+
+      const saved = sessionResults.get(currentCard.id);
+      if (saved) {
+        isRevealed = saved.isRevealed;
+        selectedMcqIdx = saved.selectedMcqIdx;
+        currentGradeResult = saved.currentGradeResult;
+      } else {
+        isRevealed = false;
+        selectedMcqIdx = null;
+        currentGradeResult = null;
+      }
+
       renderStudyStage();
-      window.scrollTo(0, 0);
-      requestAnimationFrame(() => window.scrollTo(0, 0));
+      if (shouldScrollTop) {
+        window.scrollTo(0, 0);
+        requestAnimationFrame(() => window.scrollTo(0, 0));
+      }
     }
 
     function renderStudyStage() {
@@ -4887,6 +4964,7 @@
             <h3>${totalDone > 0 ? '이번 세션 풀이를 모두 마쳤습니다' : '풀 카드가 없습니다'}</h3>
             ${summaryLine}
             <div class="row mt-3" style="justify-content: center;">
+              ${studyQueue.length > 0 ? `<button class="btn" onclick="prevStudyCard()">← 마지막 문제로 돌아가기</button>` : ''}
               ${deckWrongCnt > 0 ? `<button class="btn btn-danger-solid" onclick="document.getElementById('studyFilterSelect').value='hard'; buildStudySession();">오답 ${deckWrongCnt}개 집중 풀기</button>` : ''}
               <button class="btn btn-primary" onclick="document.getElementById('studyFilterSelect').value='cram_all'; buildStudySession();">전체 카드 다시 풀기</button>
             </div>
@@ -4900,6 +4978,8 @@
       const activeImg = hasImgs ? imgs[Math.min(currentImgIdx, imgs.length - 1)] : null;
       const hasChoices = Array.isArray(currentCard.choices) && currentCard.choices.length > 0;
       const correctIdx = hasChoices ? getCorrectChoiceIndex(currentCard) : -1;
+      const hasPrev = studyIndex > 0;
+      const hasNext = studyIndex < studyQueue.length - 1;
 
       const showStem = showStemHint || isRevealed;
       const showChoices = (showChoiceHint || isRevealed) && hasChoices;
@@ -4973,7 +5053,7 @@
           ? `
             <div class="next-action-bar">
               <button class="btn btn-primary btn-next-card" onclick="advanceToNextCard()">
-                ${autoAdvancing ? '다음 문제로 이동 중... (클릭하여 즉시 이동)' : '다음 문제 →'} <span class="kbd" style="margin-left:6px;background:rgba(255,255,255,0.2);color:#fff;border-color:transparent;">Space / Enter</span>
+                ${autoAdvancing ? '다음 문제로 이동 중... (클릭하여 즉시 이동)' : (hasNext ? '다음 문제 →' : '풀이 결과 보기 →')} <span class="kbd" style="margin-left:6px;background:rgba(255,255,255,0.2);color:#fff;border-color:transparent;">Space / Enter</span>
               </button>
             </div>
           `
@@ -4994,7 +5074,10 @@
           <div class="answer-box ${isWrong ? 'wrong' : ''}">
             <div class="row-between">
               <span class="pill ${pillCls}">${pillText}</span>
-              <button class="btn btn-ghost btn-sm" onclick="openEditModal('${currentCard.id}')">✎ 병명·해설 편집</button>
+              <div class="row" style="gap: 4px;">
+                <button class="btn btn-ghost btn-sm" onclick="retryCurrentCard()" title="이 문제만 다시 풀기">↺ 다시 풀기</button>
+                <button class="btn btn-ghost btn-sm" onclick="openEditModal('${currentCard.id}')">✎ 병명·해설 편집</button>
+              </div>
             </div>
             <div class="answer-disease">
               ${currentCard.answer ? escapeHtml(currentCard.answer) : '<span style="color:var(--warning); font-size:1rem;">(병명 미입력 - 오른쪽 편집 버튼이나 선지로 지정하세요)</span>'}
@@ -5018,13 +5101,15 @@
                 </button>
               ` : ''}
             </div>
-            ${!hasChoices ? `
-              <button class="btn btn-primary" style="min-width: 165px; padding: 9px 18px;" onclick="revealAnswer()">
-                정답 확인 <span class="kbd" style="margin-left:6px;background:rgba(255,255,255,0.2);color:#fff;border-color:transparent;">Space</span>
-              </button>
-            ` : `
-              <span style="font-size: 0.8rem; color: var(--text-muted);">선지를 고르면 즉시 채점됩니다</span>
-            `}
+            <div class="row">
+              ${!hasChoices ? `
+                <button class="btn btn-primary btn-sm" style="padding: 8px 14px;" onclick="revealAnswer()">
+                  정답 확인 <span class="kbd" style="margin-left:5px;background:rgba(255,255,255,0.2);color:#fff;border-color:transparent;">Space</span>
+                </button>
+              ` : ''}
+              <button class="btn btn-sm" onclick="prevStudyCard()" ${!hasPrev ? 'disabled' : ''} title="이전 문제 (←)">← 이전</button>
+              <button class="btn btn-sm" onclick="skipNextStudyCard()" ${!hasNext ? 'disabled' : ''} title="안 풀고 다음 문제 (→)">다음 →</button>
+            </div>
           </div>
         `;
       }
@@ -5035,10 +5120,14 @@
             <div class="row">
               <span class="pill pill-blue">${escapeHtml(currentCard.deck || '기본 덱')}</span>
               ${currentCard.sourcePage ? `<span class="pill">p.${currentCard.sourcePage}</span>` : ''}
-              <span class="pill">남은 카드 ${studyQueue.length}장</span>
               ${isWrongCard(currentCard) ? `<span class="pill pill-red">오답 기록</span>` : ''}
             </div>
-            <div class="row">
+            <div class="row" style="gap: 8px;">
+              <div class="study-nav-group">
+                <button type="button" class="study-nav-btn" onclick="prevStudyCard()" ${!hasPrev ? 'disabled' : ''} title="이전 문제 (←)">←</button>
+                <span class="study-nav-pos">${studyIndex + 1} / ${studyQueue.length}</span>
+                <button type="button" class="study-nav-btn" onclick="skipNextStudyCard()" ${!hasNext ? 'disabled' : ''} title="다음 문제 (→)">→</button>
+              </div>
               <button class="btn btn-ghost btn-sm" onclick="openEditModal('${currentCard.id}')">편집</button>
             </div>
           </div>
@@ -5081,10 +5170,33 @@
       renderStudyStage();
     };
 
+    window.prevStudyCard = () => {
+      if (!studyQueue.length) return;
+      if (studyIndex > 0) {
+        loadStudyCardAt(studyIndex - 1);
+      }
+    };
+
+    window.skipNextStudyCard = () => {
+      if (!studyQueue.length) return;
+      if (studyIndex < studyQueue.length - 1) {
+        loadStudyCardAt(studyIndex + 1);
+      }
+    };
+
     window.advanceToNextCard = () => {
       clearAutoNextTimer();
-      if (studyQueue.length) studyQueue.shift();
-      nextStudyCard();
+      loadStudyCardAt(studyIndex + 1);
+    };
+
+    window.retryCurrentCard = () => {
+      if (!currentCard) return;
+      clearAutoNextTimer();
+      sessionResults.delete(currentCard.id);
+      isRevealed = false;
+      selectedMcqIdx = null;
+      currentGradeResult = null;
+      renderStudyStage();
     };
 
     window.selectStudyChoice = async (idx) => {
@@ -5096,6 +5208,7 @@
       if (correctIdx >= 0) {
         const isCorrect = idx === correctIdx;
         currentGradeResult = isCorrect ? 'correct' : 'wrong';
+        sessionResults.set(currentCard.id, { isRevealed: true, selectedMcqIdx: idx, currentGradeResult });
         const shouldAutoNext = isCorrect && document.getElementById('autoNextToggle').checked;
         if (shouldAutoNext) {
           autoNextTimer = setTimeout(() => {
@@ -5114,9 +5227,13 @@
     window.markManualAndNext = async (isCorrect) => {
       if (!currentCard) return;
       clearAutoNextTimer();
+      sessionResults.set(currentCard.id, {
+        isRevealed: true,
+        selectedMcqIdx,
+        currentGradeResult: isCorrect ? 'correct' : 'wrong'
+      });
       await saveCardResult(currentCard, isCorrect);
-      if (studyQueue.length) studyQueue.shift();
-      nextStudyCard();
+      loadStudyCardAt(studyIndex + 1);
     };
 
     /* ============================================================
@@ -6448,8 +6565,10 @@
         closeEditModal();
         refreshAllUI();
         if (currentCard && currentCard.id === id) {
+          sessionResults.delete(id);
           studyQueue = studyQueue.filter(x => x.id !== id);
-          nextStudyCard();
+          if (studyIndex >= studyQueue.length) studyIndex = Math.max(0, studyQueue.length - 1);
+          loadStudyCardAt(studyIndex);
         }
         showToast('카드가 삭제되었습니다.');
       });
@@ -6623,11 +6742,29 @@
         if (isTyping) return;
         if (document.querySelector('.modal-backdrop.open')) return;
         if (!document.getElementById('view-study').classList.contains('active')) return;
-        if (!currentCard) return;
+
+        // Allow ArrowLeft even on the session completion screen to go back to the last card
+        if (!currentCard) {
+          if (e.key === 'ArrowLeft' && studyQueue.length > 0) {
+            e.preventDefault();
+            prevStudyCard();
+          }
+          return;
+        }
 
         const hasChoices = Array.isArray(currentCard.choices) && currentCard.choices.length > 0;
 
-        if (e.code === 'Space' || e.key === 'Enter') {
+        if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          prevStudyCard();
+        } else if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          if (studyIndex < studyQueue.length - 1) {
+            skipNextStudyCard();
+          } else if (isRevealed && (currentGradeResult === 'correct' || currentGradeResult === 'wrong')) {
+            advanceToNextCard();
+          }
+        } else if (e.code === 'Space' || e.key === 'Enter') {
           e.preventDefault();
           if (!isRevealed) {
             if (!hasChoices) revealAnswer();
@@ -6638,10 +6775,10 @@
           toggleStemHint();
         } else if (e.key.toLowerCase() === 'c') {
           toggleChoiceHint();
-        } else if (e.key === 'ArrowRight' && currentCard.images?.length > 1) {
+        } else if (e.key === ']' && currentCard.images?.length > 1) {
           currentImgIdx = (currentImgIdx + 1) % currentCard.images.length;
           renderStudyStage();
-        } else if (e.key === 'ArrowLeft' && currentCard.images?.length > 1) {
+        } else if (e.key === '[' && currentCard.images?.length > 1) {
           currentImgIdx = (currentImgIdx - 1 + currentCard.images.length) % currentCard.images.length;
           renderStudyStage();
         } else if (!isRevealed && hasChoices && ['1', '2', '3', '4', '5'].includes(e.key)) {
