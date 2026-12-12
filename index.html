@@ -457,6 +457,10 @@
       background: var(--success-soft);
       border: 1px solid rgba(16, 185, 129, 0.4);
     }
+    .answer-box.wrong {
+      background: var(--danger-soft);
+      border-color: rgba(239, 68, 68, 0.45);
+    }
     .answer-disease {
       font-size: 1.15rem;
       font-weight: 800;
@@ -472,15 +476,27 @@
       font-size: 0.89rem;
       color: var(--text);
     }
+    .answer-box.wrong .answer-exp {
+      border-top-color: rgba(239, 68, 68, 0.28);
+    }
 
     .rating-bar {
       display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 8px;
       margin-top: 10px;
     }
-    @media (max-width: 560px) {
-      .rating-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .next-action-bar {
+      margin-top: 10px;
+      display: flex;
+      justify-content: flex-end;
+    }
+    .btn-next-card {
+      width: 100%;
+      padding: 11px 16px;
+      font-size: 0.96rem;
+      font-weight: 800;
+      border-radius: 10px;
     }
     .rate-btn {
       padding: 9px 8px;
@@ -1074,16 +1090,16 @@
     <!-- ==================== VIEW 1: STUDY ==================== -->
     <section id="view-study" class="view active">
       <div class="stats-grid">
-        <div class="stat-card">
-          <div class="stat-label">오늘 복습 예정</div>
-          <div class="stat-value" id="statDue" style="color: var(--primary);">0</div>
+        <div class="stat-card" style="cursor: pointer;" onclick="document.getElementById('studyFilterSelect').value='hard'; buildStudySession();" title="클릭하여 오답 집중 풀기">
+          <div class="stat-label">오답 집중</div>
+          <div class="stat-value" id="statDue" style="color: var(--danger);">0</div>
         </div>
         <div class="stat-card">
           <div class="stat-label">전체 카드 (사진 포함)</div>
           <div class="stat-value" id="statTotal">0</div>
         </div>
         <div class="stat-card">
-          <div class="stat-label">오늘 완료</div>
+          <div class="stat-label">오늘 풀이</div>
           <div class="stat-value" id="statReviewed" style="color: var(--success);">0</div>
         </div>
         <div class="stat-card">
@@ -1098,14 +1114,8 @@
             <option value="__ALL__">전체 덱</option>
           </select>
           <select id="studyFilterSelect" class="select" style="width: auto;">
-            <option value="due">Anki 복습 예정 (Due)</option>
-            <option value="cram_photo">전체 사진 카드 벼락치기</option>
             <option value="cram_all">전체 카드 벼락치기</option>
             <option value="hard">어려움 / 오답 집중</option>
-          </select>
-          <select id="studyModeSelect" class="select" style="width: auto;">
-            <option value="photo">Anki 모드 (정답 직접 확인)</option>
-            <option value="mcq">객관식 즉시 채점 모드</option>
           </select>
         </div>
         <div class="row">
@@ -1116,6 +1126,10 @@
           <label class="checkbox-label">
             <input type="checkbox" id="defaultShowChoices" checked />
             선지 표시
+          </label>
+          <label class="checkbox-label">
+            <input type="checkbox" id="autoNextToggle" checked />
+            정답 시 자동 넘김
           </label>
           <label class="checkbox-label">
             <input type="checkbox" id="shuffleToggle" checked />
@@ -1515,7 +1529,7 @@
           </p>
           <div class="row mb-2">
             <button class="btn btn-success btn-sm" id="btnLoadDemo">샘플 데모 카드 3장 추가</button>
-            <button class="btn btn-sm" id="btnResetProgress">복습 진도만 초기화</button>
+            <button class="btn btn-sm" id="btnResetProgress">오답 / 풀이 기록 초기화</button>
           </div>
           <hr style="border: none; border-top: 1px solid var(--border); margin: 18px 0;" />
           <div class="row-between">
@@ -1531,13 +1545,11 @@
       <div class="card-box mt-3">
         <h3 style="font-size: 1.02rem; margin-bottom: 10px;">키보드 단축키 안내 (PC / 태블릿 키보드)</h3>
         <div class="row" style="gap: 16px; font-size: 0.88rem; color: var(--text-muted);">
-          <span><span class="kbd">Space</span> 정답 공개</span>
-          <span><span class="kbd">H</span> 발문 힌트 토글</span>
-          <span><span class="kbd">C</span> 선지 힌트 토글</span>
-          <span><span class="kbd">1</span> 다시(Again)</span>
-          <span><span class="kbd">2</span> 어려움(Hard)</span>
-          <span><span class="kbd">3</span> 보통(Good)</span>
-          <span><span class="kbd">4</span> 쉬움(Easy)</span>
+          <span><span class="kbd">1</span>-<span class="kbd">5</span> 객관식 선지 선택 (즉시 채점)</span>
+          <span><span class="kbd">Space</span> / <span class="kbd">Enter</span> 다음 문제 (주관식 정답 확인)</span>
+          <span><span class="kbd">1</span> / <span class="kbd">2</span> 주관식 틀림 / 맞음</span>
+          <span><span class="kbd">H</span> 발문 토글</span>
+          <span><span class="kbd">C</span> 선지 토글</span>
           <span><span class="kbd">←</span> / <span class="kbd">→</span> 여러 사진 전환</span>
         </div>
       </div>
@@ -1719,6 +1731,10 @@
     let showChoiceHint = true;
     let isRevealed = false;
     let selectedMcqIdx = null;
+    let currentGradeResult = null; // null | 'correct' | 'wrong' | 'ungraded'
+    let autoNextTimer = null;
+    let sessionCorrect = 0;
+    let sessionWrong = 0;
 
     // Import / Preview state
     let parsedPreviewCards = [];
@@ -1924,67 +1940,49 @@
     }
 
     /* ============================================================
-       4. SM-2 SPACED REPETITION ENGINE
+       4. SIMPLE PASS / FAIL GRADING ENGINE (맞음 / 틀림)
     ============================================================ */
-    function previewIntervalLabel(card, quality) {
-      const s = card.srs || { interval: 0, ease: 2.5, reps: 0 };
-      if (quality === 1) return '1분 후 (재출제)';
-      if (quality === 2) {
-        const d = s.reps === 0 ? 0.5 : Math.max(1, Math.round(s.interval * 1.2));
-        return d < 1 ? '12시간' : `${d}일`;
-      }
-      if (quality === 3) {
-        if (s.reps === 0) return '1일';
-        if (s.reps === 1) return '4일';
-        return `${Math.max(1, Math.round(s.interval * s.ease))}일`;
-      }
-      if (quality === 4) {
-        if (s.reps === 0) return '4일';
-        return `${Math.max(2, Math.round(s.interval * s.ease * 1.3))}일`;
-      }
-      return '';
+    function isWrongCard(card) {
+      return Boolean(card && card.srs && (card.srs.lastRated === 1 || card.srs.lastRated === 2));
     }
 
-    function applySrsRating(card, quality) {
-      const s = card.srs || { interval: 0, ease: 2.5, reps: 0, lapses: 0, due: Date.now() };
-      const DAY = 24 * 60 * 60 * 1000;
-      const now = Date.now();
-
-      if (quality === 1) {
-        // Again
-        s.reps = 0;
-        s.lapses = (s.lapses || 0) + 1;
-        s.interval = 0;
-        s.ease = Math.max(1.3, s.ease - 0.2);
-        s.due = now + 60 * 1000;
-      } else if (quality === 2) {
-        // Hard
-        if (s.reps === 0) {
-          s.interval = 0.5;
-          s.reps = 1;
-        } else {
-          s.interval = Math.max(1, Math.round(s.interval * 1.2));
-          s.reps += 1;
-        }
-        s.ease = Math.max(1.3, s.ease - 0.15);
-        s.due = now + s.interval * DAY;
-      } else if (quality === 3) {
-        // Good
-        if (s.reps === 0) s.interval = 1;
-        else if (s.reps === 1) s.interval = 4;
-        else s.interval = Math.max(1, Math.round(s.interval * s.ease));
-        s.reps += 1;
-        s.due = now + s.interval * DAY;
-      } else if (quality === 4) {
-        // Easy
-        if (s.reps === 0) s.interval = 4;
-        else s.interval = Math.max(2, Math.round(s.interval * s.ease * 1.3));
-        s.reps += 1;
-        s.ease = Math.min(3.2, s.ease + 0.15);
-        s.due = now + s.interval * DAY;
+    function getCorrectChoiceIndex(card) {
+      if (!card || !Array.isArray(card.choices) || !card.choices.length) return -1;
+      if (typeof card.answerChoiceIndex === 'number' && card.answerChoiceIndex >= 0 && card.answerChoiceIndex < card.choices.length) {
+        return card.answerChoiceIndex;
       }
-      s.lastRated = quality;
+      const ans = String(card.answer || '').trim();
+      if (!ans) return -1;
+      const numMatch = ans.match(/^([1-5])\s*번(?:\s*[:.)]|\s|$)/);
+      if (numMatch) {
+        const nIdx = parseInt(numMatch[1], 10) - 1;
+        if (nIdx >= 0 && nIdx < card.choices.length) return nIdx;
+      }
+      const ansLow = ans.toLowerCase();
+      const exact = card.choices.findIndex(ch => String(ch || '').trim().toLowerCase() === ansLow);
+      if (exact >= 0) return exact;
+      if (ansLow.length >= 2) {
+        const sub = card.choices.findIndex(ch => {
+          const cLow = String(ch || '').trim().toLowerCase();
+          return cLow.includes(ansLow) || (cLow.length >= 2 && ansLow.includes(cLow));
+        });
+        if (sub >= 0) return sub;
+      }
+      return -1;
+    }
+
+    function applySimpleGrade(card, isCorrect) {
+      const s = card.srs || { interval: 0, ease: 2.5, reps: 0, lapses: 0, due: Date.now(), lastRated: null };
+      if (isCorrect) {
+        s.reps = (s.reps || 0) + 1;
+        s.lastRated = 3;
+      } else {
+        s.lapses = (s.lapses || 0) + 1;
+        s.lastRated = 1;
+      }
+      s.due = Date.now();
       card.srs = s;
+      card.updatedAt = Date.now();
       return card;
     }
 
@@ -4767,15 +4765,21 @@
       return Array.from(set).sort((a, b) => a.localeCompare(b, 'ko'));
     }
 
+    function clearAutoNextTimer() {
+      if (autoNextTimer) {
+        clearTimeout(autoNextTimer);
+        autoNextTimer = null;
+      }
+    }
+
     function refreshAllUI() {
-      const now = Date.now();
-      const dueCards = allCards.filter(c => (c.srs?.due || 0) <= now);
+      const wrongCards = allCards.filter(isWrongCard);
       const photoCards = allCards.filter(c => c.images && c.images.length > 0);
       const untitledCards = allCards.filter(c => !c.answer || !c.answer.trim());
 
-      document.getElementById('navDueCount').textContent = dueCards.length;
+      document.getElementById('navDueCount').textContent = wrongCards.length;
       document.getElementById('navTotalCount').textContent = allCards.length;
-      document.getElementById('statDue').textContent = dueCards.length;
+      document.getElementById('statDue').textContent = wrongCards.length;
       document.getElementById('statTotal').textContent = `${allCards.length} (${photoCards.length})`;
       document.getElementById('statReviewed').textContent = reviewedTodayCount;
       document.getElementById('statUntitled').textContent = untitledCards.length;
@@ -4802,6 +4806,7 @@
     }
 
     function switchView(viewName) {
+      clearAutoNextTimer();
       document.querySelectorAll('.view').forEach(v => v.classList.remove('active'));
       document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
       document.getElementById(`view-${viewName}`).classList.add('active');
@@ -4812,22 +4817,18 @@
     }
 
     /* ============================================================
-       8. STUDY ENGINE
+       8. STUDY ENGINE (즉시 채점 · 맞음/틀림 전용)
     ============================================================ */
     function buildStudySession() {
+      clearAutoNextTimer();
       const deck = document.getElementById('studyDeckSelect').value;
       const filter = document.getElementById('studyFilterSelect').value;
       const shuffle = document.getElementById('shuffleToggle').checked;
-      const now = Date.now();
 
       let list = allCards.filter(c => deck === '__ALL__' || (c.deck || '기본 덱') === deck);
 
-      if (filter === 'due') {
-        list = list.filter(c => (c.srs?.due || 0) <= now);
-      } else if (filter === 'cram_photo') {
-        list = list.filter(c => c.images && c.images.length > 0);
-      } else if (filter === 'hard') {
-        list = list.filter(c => (c.srs?.lapses || 0) > 0 || c.srs?.lastRated === 1 || c.srs?.lastRated === 2);
+      if (filter === 'hard') {
+        list = list.filter(isWrongCard);
       }
 
       if (shuffle) {
@@ -4836,17 +4837,21 @@
         list = [...list].sort((a, b) => (a.sourcePage || 0) - (b.sourcePage || 0));
       }
 
+      sessionCorrect = 0;
+      sessionWrong = 0;
       studyQueue = list;
       nextStudyCard();
     }
 
     function nextStudyCard() {
+      clearAutoNextTimer();
       currentCard = studyQueue.length ? studyQueue[0] : null;
       currentImgIdx = 0;
       showStemHint = document.getElementById('defaultShowStem').checked;
       showChoiceHint = document.getElementById('defaultShowChoices').checked;
       isRevealed = false;
       selectedMcqIdx = null;
+      currentGradeResult = null;
       renderStudyStage();
       window.scrollTo(0, 0);
       requestAnimationFrame(() => window.scrollTo(0, 0));
@@ -4854,15 +4859,14 @@
 
     function renderStudyStage() {
       const stage = document.getElementById('studyStage');
-      const mode = document.getElementById('studyModeSelect').value;
 
       if (!allCards.length) {
         stage.innerHTML = `
           <div class="card-box empty-state">
             <h3>아직 등록된 카드가 없습니다</h3>
-            <p>상단의 <strong>PDF / 빠른 등록</strong> 탭에서 기출 PDF를 끌어다 놓거나, 샘플 데모 카드로 바로 체험해 보세요.</p>
+            <p>상단의 <strong>사진 OCR / PDF / 등록</strong> 탭에서 문제를 등록하거나, 샘플 데모 카드로 바로 체험해 보세요.</p>
             <div class="row mt-3" style="justify-content: center;">
-              <button class="btn btn-primary" onclick="switchView('import')">PDF / 문제 등록하기</button>
+              <button class="btn btn-primary" onclick="switchView('import')">문제 등록하기</button>
               <button class="btn" onclick="loadDemoCards()">샘플 카드 3장으로 체험</button>
             </div>
           </div>
@@ -4871,13 +4875,20 @@
       }
 
       if (!currentCard) {
+        const deck = document.getElementById('studyDeckSelect').value;
+        const deckWrongCnt = allCards.filter(c => (deck === '__ALL__' || (c.deck || '기본 덱') === deck) && isWrongCard(c)).length;
+        const totalDone = sessionCorrect + sessionWrong;
+        const summaryLine = totalDone > 0
+          ? `<p style="margin-top:6px;">이번 세션 결과: <strong style="color:var(--success);">맞음 ${sessionCorrect}개</strong> · <strong style="color:var(--danger);">틀림 ${sessionWrong}개</strong></p>`
+          : `<p>현재 선택한 조건에 해당하는 카드가 없습니다.</p>`;
+
         stage.innerHTML = `
           <div class="card-box empty-state">
-            <h3>현재 조건의 복습을 모두 마쳤습니다</h3>
-            <p>다른 덱을 선택하거나 필터를 <strong>전체 사진 카드 벼락치기</strong>로 바꾸어 계속 복습할 수 있습니다.</p>
+            <h3>${totalDone > 0 ? '이번 세션 풀이를 모두 마쳤습니다' : '풀 카드가 없습니다'}</h3>
+            ${summaryLine}
             <div class="row mt-3" style="justify-content: center;">
-              <button class="btn btn-primary" onclick="document.getElementById('studyFilterSelect').value='cram_photo'; buildStudySession();">전체 사진 카드 벼락치기</button>
-              <button class="btn" onclick="document.getElementById('studyFilterSelect').value='cram_all'; buildStudySession();">전체 카드 벼락치기</button>
+              ${deckWrongCnt > 0 ? `<button class="btn btn-danger-solid" onclick="document.getElementById('studyFilterSelect').value='hard'; buildStudySession();">오답 ${deckWrongCnt}개 집중 풀기</button>` : ''}
+              <button class="btn btn-primary" onclick="document.getElementById('studyFilterSelect').value='cram_all'; buildStudySession();">전체 카드 다시 풀기</button>
             </div>
           </div>
         `;
@@ -4887,10 +4898,11 @@
       const imgs = currentCard.images || [];
       const hasImgs = imgs.length > 0;
       const activeImg = hasImgs ? imgs[Math.min(currentImgIdx, imgs.length - 1)] : null;
-      const isMcq = mode === 'mcq';
+      const hasChoices = Array.isArray(currentCard.choices) && currentCard.choices.length > 0;
+      const correctIdx = hasChoices ? getCorrectChoiceIndex(currentCard) : -1;
 
       const showStem = showStemHint || isRevealed;
-      const showChoices = (showChoiceHint || isRevealed) && currentCard.choices && currentCard.choices.length > 0;
+      const showChoices = (showChoiceHint || isRevealed) && hasChoices;
 
       const photoHtml = hasImgs
         ? `
@@ -4915,20 +4927,19 @@
       const choicesHtml = showChoices
         ? `
           <div class="hint-panel">
-            <div class="hint-title">객관식 선지</div>
+            <div class="hint-title">객관식 선지 (클릭 또는 1-${currentCard.choices.length} 키로 즉시 채점)</div>
             <div class="choice-list">
               ${currentCard.choices.map((ch, idx) => {
                 let cls = 'choice-item';
                 if (isRevealed) {
-                  const isCorrect = currentCard.answerChoiceIndex === idx ||
-                    (currentCard.answer && ch.toLowerCase().includes(currentCard.answer.toLowerCase()) && currentCard.answer.length >= 2);
+                  const isCorrect = idx === correctIdx;
                   if (isCorrect) cls += ' correct';
                   else if (selectedMcqIdx === idx) cls += ' wrong';
                 } else if (selectedMcqIdx === idx) {
                   cls += ' selected';
                 }
                 return `
-                  <button type="button" class="${cls}" onclick="selectStudyChoice(${idx})">
+                  <button type="button" class="${cls}" onclick="selectStudyChoice(${idx})" ${isRevealed ? 'disabled style="cursor:default;opacity:1;"' : ''}>
                     <span class="choice-num">${idx + 1}</span>
                     <span>${escapeHtml(ch)}</span>
                   </button>
@@ -4948,11 +4959,41 @@
         `
         : '';
 
-      const answerHtml = isRevealed
-        ? `
-          <div class="answer-box">
+      let actionHtml = '';
+      if (isRevealed) {
+        const isWrong = currentGradeResult === 'wrong';
+        const isCorrect = currentGradeResult === 'correct';
+        const pillCls = isWrong ? 'pill-red' : 'pill-green';
+        const pillText = isCorrect
+          ? '⭕ 정답'
+          : (isWrong ? '❌ 오답 (오답 집중에 저장됨)' : '정답 / 병명');
+
+        const autoAdvancing = Boolean(autoNextTimer);
+        const bottomControls = (isCorrect || isWrong)
+          ? `
+            <div class="next-action-bar">
+              <button class="btn btn-primary btn-next-card" onclick="advanceToNextCard()">
+                ${autoAdvancing ? '다음 문제로 이동 중... (클릭하여 즉시 이동)' : '다음 문제 →'} <span class="kbd" style="margin-left:6px;background:rgba(255,255,255,0.2);color:#fff;border-color:transparent;">Space / Enter</span>
+              </button>
+            </div>
+          `
+          : `
+            <div class="rating-bar">
+              <button class="rate-btn rate-again" onclick="markManualAndNext(false)">
+                <span class="r-title">[1] ❌ 틀림</span>
+                <span class="r-sub">오답 집중에 저장 후 다음 문제</span>
+              </button>
+              <button class="rate-btn rate-good" onclick="markManualAndNext(true)">
+                <span class="r-title">[2] ⭕ 맞음</span>
+                <span class="r-sub">정답 기록 후 다음 문제</span>
+              </button>
+            </div>
+          `;
+
+        actionHtml = `
+          <div class="answer-box ${isWrong ? 'wrong' : ''}">
             <div class="row-between">
-              <span class="pill pill-green">정답 / 병명</span>
+              <span class="pill ${pillCls}">${pillText}</span>
               <button class="btn btn-ghost btn-sm" onclick="openEditModal('${currentCard.id}')">✎ 병명·해설 편집</button>
             </div>
             <div class="answer-disease">
@@ -4960,27 +5001,10 @@
             </div>
             ${currentCard.explanation && currentCard.explanation.replace(/\s+/g, ' ').trim() !== (currentCard.answer || '').replace(/\s+/g, ' ').trim() ? `<div class="answer-exp">${escapeHtml(currentCard.explanation)}</div>` : ''}
           </div>
-
-          <div class="rating-bar">
-            <button class="rate-btn rate-again" onclick="rateCurrentCard(1)">
-              <span class="r-title">[1] 다시</span>
-              <span class="r-sub">${previewIntervalLabel(currentCard, 1)}</span>
-            </button>
-            <button class="rate-btn rate-hard" onclick="rateCurrentCard(2)">
-              <span class="r-title">[2] 어려움</span>
-              <span class="r-sub">${previewIntervalLabel(currentCard, 2)}</span>
-            </button>
-            <button class="rate-btn rate-good" onclick="rateCurrentCard(3)">
-              <span class="r-title">[3] 보통</span>
-              <span class="r-sub">${previewIntervalLabel(currentCard, 3)}</span>
-            </button>
-            <button class="rate-btn rate-easy" onclick="rateCurrentCard(4)">
-              <span class="r-title">[4] 쉬움</span>
-              <span class="r-sub">${previewIntervalLabel(currentCard, 4)}</span>
-            </button>
-          </div>
-        `
-        : `
+          ${bottomControls}
+        `;
+      } else {
+        actionHtml = `
           <div class="row-between mt-2">
             <div class="row">
               ${currentCard.stem ? `
@@ -4988,17 +5012,22 @@
                   ${showStemHint ? '🙈 발문 숨기기 [H]' : '💡 발문 보기 [H]'}
                 </button>
               ` : ''}
-              ${currentCard.choices && currentCard.choices.length ? `
+              ${hasChoices ? `
                 <button class="btn btn-sm" onclick="toggleChoiceHint()">
                   ${showChoiceHint ? '🙈 선지 숨기기 [C]' : '📋 선지 보기 [C]'}
                 </button>
               ` : ''}
             </div>
-            <button class="btn btn-primary" style="min-width: 165px; padding: 9px 18px;" onclick="revealAnswer()">
-              정답 확인 <span class="kbd" style="margin-left:6px;background:rgba(255,255,255,0.2);color:#fff;border-color:transparent;">Space</span>
-            </button>
+            ${!hasChoices ? `
+              <button class="btn btn-primary" style="min-width: 165px; padding: 9px 18px;" onclick="revealAnswer()">
+                정답 확인 <span class="kbd" style="margin-left:6px;background:rgba(255,255,255,0.2);color:#fff;border-color:transparent;">Space</span>
+              </button>
+            ` : `
+              <span style="font-size: 0.8rem; color: var(--text-muted);">선지를 고르면 즉시 채점됩니다</span>
+            `}
           </div>
         `;
+      }
 
       stage.innerHTML = `
         <div class="study-card">
@@ -5007,6 +5036,7 @@
               <span class="pill pill-blue">${escapeHtml(currentCard.deck || '기본 덱')}</span>
               ${currentCard.sourcePage ? `<span class="pill">p.${currentCard.sourcePage}</span>` : ''}
               <span class="pill">남은 카드 ${studyQueue.length}장</span>
+              ${isWrongCard(currentCard) ? `<span class="pill pill-red">오답 기록</span>` : ''}
             </div>
             <div class="row">
               <button class="btn btn-ghost btn-sm" onclick="openEditModal('${currentCard.id}')">편집</button>
@@ -5016,10 +5046,20 @@
             ${photoHtml}
             ${stemHtml}
             ${choicesHtml}
-            ${answerHtml}
+            ${actionHtml}
           </div>
         </div>
       `;
+    }
+
+    async function saveCardResult(card, isCorrect) {
+      applySimpleGrade(card, isCorrect);
+      await dbPutCard(card);
+      reviewedTodayCount += 1;
+      await dbSetMeta('reviewed_' + todayKey(), reviewedTodayCount);
+      if (isCorrect) sessionCorrect += 1;
+      else sessionWrong += 1;
+      refreshAllUI();
     }
 
     window.setStudyImg = (idx) => {
@@ -5035,34 +5075,47 @@
       renderStudyStage();
     };
     window.revealAnswer = () => {
+      if (!currentCard || isRevealed) return;
       isRevealed = true;
+      currentGradeResult = 'ungraded';
       renderStudyStage();
     };
-    window.selectStudyChoice = (idx) => {
+
+    window.advanceToNextCard = () => {
+      clearAutoNextTimer();
+      if (studyQueue.length) studyQueue.shift();
+      nextStudyCard();
+    };
+
+    window.selectStudyChoice = async (idx) => {
+      if (!currentCard || isRevealed) return;
       selectedMcqIdx = idx;
-      if (document.getElementById('studyModeSelect').value === 'mcq') {
-        isRevealed = true;
+      isRevealed = true;
+
+      const correctIdx = getCorrectChoiceIndex(currentCard);
+      if (correctIdx >= 0) {
+        const isCorrect = idx === correctIdx;
+        currentGradeResult = isCorrect ? 'correct' : 'wrong';
+        const shouldAutoNext = isCorrect && document.getElementById('autoNextToggle').checked;
+        if (shouldAutoNext) {
+          autoNextTimer = setTimeout(() => {
+            autoNextTimer = null;
+            window.advanceToNextCard();
+          }, 550);
+        }
+        renderStudyStage();
+        await saveCardResult(currentCard, isCorrect);
+      } else {
+        currentGradeResult = 'ungraded';
+        renderStudyStage();
       }
-      renderStudyStage();
     };
 
-    window.rateCurrentCard = async (quality) => {
+    window.markManualAndNext = async (isCorrect) => {
       if (!currentCard) return;
-      const rated = applySrsRating(currentCard, quality);
-      rated.updatedAt = Date.now();
-      await dbPutCard(rated);
-
-      reviewedTodayCount += 1;
-      await dbSetMeta('reviewed_' + todayKey(), reviewedTodayCount);
-
-      studyQueue.shift();
-      if (quality === 1) {
-        // Re-insert into current session after 2 cards
-        const insertAt = Math.min(2, studyQueue.length);
-        studyQueue.splice(insertAt, 0, rated);
-      }
-
-      refreshAllUI();
+      clearAutoNextTimer();
+      await saveCardResult(currentCard, isCorrect);
+      if (studyQueue.length) studyQueue.shift();
       nextStudyCard();
     };
 
@@ -5277,6 +5330,7 @@
        11. EDIT MODAL & IMAGE CROPPER & LIGHTBOX
     ============================================================ */
     window.openEditModal = (cardId) => {
+      clearAutoNextTimer();
       const c = allCards.find(x => x.id === cardId);
       if (!c) return;
       document.getElementById('editCardId').value = c.id;
@@ -5353,6 +5407,7 @@
     }
 
     window.openCropForCard = (cardId) => {
+      clearAutoNextTimer();
       const c = allCards.find(x => x.id === cardId);
       if (!c || !c.pageImage) return;
       openCropper(c.pageImage, async (croppedUrl) => {
@@ -6035,8 +6090,10 @@
       // Study Controls
       const stemCheck = document.getElementById('defaultShowStem');
       const choiceCheck = document.getElementById('defaultShowChoices');
+      const autoNextCheck = document.getElementById('autoNextToggle');
       stemCheck.checked = localStorage.getItem('medsnap_show_stem') !== 'false';
       choiceCheck.checked = localStorage.getItem('medsnap_show_choices') !== 'false';
+      autoNextCheck.checked = localStorage.getItem('medsnap_auto_next') !== 'false';
 
       stemCheck.addEventListener('change', () => {
         localStorage.setItem('medsnap_show_stem', String(stemCheck.checked));
@@ -6048,11 +6105,13 @@
         showChoiceHint = choiceCheck.checked;
         renderStudyStage();
       });
+      autoNextCheck.addEventListener('change', () => {
+        localStorage.setItem('medsnap_auto_next', String(autoNextCheck.checked));
+      });
 
       ['studyDeckSelect', 'studyFilterSelect', 'shuffleToggle'].forEach(id => {
         document.getElementById(id).addEventListener('change', buildStudySession);
       });
-      document.getElementById('studyModeSelect').addEventListener('change', renderStudyStage);
       document.getElementById('btnStartSession').addEventListener('click', buildStudySession);
 
       // Import Subtabs
@@ -6492,14 +6551,14 @@
       document.getElementById('btnExportTsv').addEventListener('click', exportTsvForAnki);
       document.getElementById('btnLoadDemo').addEventListener('click', loadDemoCards);
       document.getElementById('btnResetProgress').addEventListener('click', async () => {
-        if (!confirm('모든 카드의 Anki 복습 간격을 초기 상태로 되돌릴까요?')) return;
+        if (!confirm('모든 카드의 맞음·틀림 기록을 초기화할까요?')) return;
         for (const c of allCards) {
           c.srs = { interval: 0, ease: 2.5, reps: 0, lapses: 0, due: Date.now(), lastRated: null };
         }
         await dbPutManyCards(allCards);
         refreshAllUI();
         buildStudySession();
-        showToast('복습 진도가 초기화되었습니다.', 'success');
+        showToast('오답 및 풀이 기록이 초기화되었습니다.', 'success');
       });
       document.getElementById('btnWipeAll').addEventListener('click', async () => {
         if (!confirm('저장된 모든 덱과 카드, 이미지를 영구 삭제할까요?')) return;
@@ -6566,9 +6625,15 @@
         if (!document.getElementById('view-study').classList.contains('active')) return;
         if (!currentCard) return;
 
-        if (e.code === 'Space') {
+        const hasChoices = Array.isArray(currentCard.choices) && currentCard.choices.length > 0;
+
+        if (e.code === 'Space' || e.key === 'Enter') {
           e.preventDefault();
-          if (!isRevealed) revealAnswer();
+          if (!isRevealed) {
+            if (!hasChoices) revealAnswer();
+          } else if (currentGradeResult === 'correct' || currentGradeResult === 'wrong') {
+            advanceToNextCard();
+          }
         } else if (e.key.toLowerCase() === 'h') {
           toggleStemHint();
         } else if (e.key.toLowerCase() === 'c') {
@@ -6579,11 +6644,11 @@
         } else if (e.key === 'ArrowLeft' && currentCard.images?.length > 1) {
           currentImgIdx = (currentImgIdx - 1 + currentCard.images.length) % currentCard.images.length;
           renderStudyStage();
-        } else if (isRevealed && ['1', '2', '3', '4'].includes(e.key)) {
-          rateCurrentCard(parseInt(e.key, 10));
-        } else if (!isRevealed && document.getElementById('studyModeSelect').value === 'mcq' && ['1', '2', '3', '4', '5'].includes(e.key)) {
+        } else if (!isRevealed && hasChoices && ['1', '2', '3', '4', '5'].includes(e.key)) {
           const idx = parseInt(e.key, 10) - 1;
-          if (idx < (currentCard.choices?.length || 0)) selectStudyChoice(idx);
+          if (idx < currentCard.choices.length) selectStudyChoice(idx);
+        } else if (isRevealed && currentGradeResult === 'ungraded' && (e.key === '1' || e.key === '2')) {
+          markManualAndNext(e.key === '2');
         }
       });
     }
