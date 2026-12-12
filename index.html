@@ -1299,16 +1299,17 @@
 
           <div class="row-between mb-1">
             <div class="mode-seg" id="imgqUploadModeSeg">
-              <button type="button" class="mode-seg-btn active" data-imgq-mode="multicrop">✨ AI 문항 자동 분할 + 수정 (일괄 OCR)</button>
-              <button type="button" class="mode-seg-btn" data-imgq-mode="single">⚡ 1장 = 1문항 바로 OCR</button>
+              <button type="button" class="mode-seg-btn active" data-imgq-mode="column">⚡ 세로 단 자동 분할 → 통째 OCR (추천)</button>
+              <button type="button" class="mode-seg-btn" data-imgq-mode="multicrop">✂️ 문항 네모 지정</button>
+              <button type="button" class="mode-seg-btn" data-imgq-mode="single">🖼️ 1장 = 1문항 바로 OCR</button>
             </div>
-            <span style="font-size: 0.78rem; color: var(--text-muted);" id="imgqModeHint">AI가 각 문항 네모를 먼저 그려주며, 크기·위치만 다듬어 한 번에 OCR합니다.</span>
+            <span style="font-size: 0.78rem; color: var(--text-muted);" id="imgqModeHint">브라우저가 2단·3단을 자동 분할한 뒤, 단 단위로 문항·사진·파란 정답을 한 번에 추출합니다.</span>
           </div>
 
           <div class="dropzone" id="imgqDropzone">
             <div class="dropzone-icon">🖼️</div>
-            <div class="dropzone-title" id="imgqDropTitle">여러 문항이 들어 있는 큰 사진 파일을 드래그하거나 선택하세요</div>
-            <div class="dropzone-desc" id="imgqDropDesc">JPG, PNG, WEBP 여러 장 동시 업로드 가능 · 올리면 문항별 네모 지정 창이 바로 열립니다 (Ctrl+V 지원)</div>
+            <div class="dropzone-title" id="imgqDropTitle">여러 문항이 들어 있는 기출 사진 파일을 드래그하거나 선택하세요</div>
+            <div class="dropzone-desc" id="imgqDropDesc">JPG, PNG, WEBP 여러 장 동시 업로드 가능 · 2단·3단 자동 분할 후 단별 통째 OCR 실행 (Ctrl+V 지원)</div>
             <input type="file" id="imgqFileInput" accept="image/*" multiple style="display: none;" />
           </div>
 
@@ -1517,11 +1518,11 @@
             <label class="label">사용할 모델</label>
             <div class="row" style="gap: 8px; flex-wrap: nowrap;">
               <select id="geminiModelSelect" class="select">
-                <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (기본 추천 - 신규 키 호환)</option>
-                <option value="gemini-3.5-flash">gemini-3.5-flash (고정밀)</option>
+                <option value="gemini-3.5-flash">gemini-3.5-flash (기본 추천 - 최고 정밀도)</option>
+                <option value="gemini-2.5-flash">gemini-2.5-flash (고정밀 안정)</option>
                 <option value="gemini-3-flash-preview">gemini-3-flash-preview</option>
-                <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite</option>
-                <option value="gemini-2.5-flash">gemini-2.5-flash (기존 사용자)</option>
+                <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (한도 초과 시 보조)</option>
+                <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite (한도 초과 시 보조)</option>
               </select>
               <button type="button" class="btn btn-sm" id="btnGeminiFetchModels" style="white-space: nowrap;" title="내 API 키로 사용 가능한 최신 모델 목록 불러오기">🔄 목록</button>
             </div>
@@ -2631,10 +2632,12 @@
       });
     }
 
-    function detectPhotoRegionsFromCanvas(canvas) {
+    function detectPhotoRegionsFromCanvas(canvas, opts = {}) {
       const W = canvas.width;
       const H = canvas.height;
       if (W < 100 || H < 100) return { boxes: [], bg: [255, 255, 255] };
+      const minHeightRatio = typeof opts.minHeightRatio === 'number' ? opts.minHeightRatio : 0.08;
+      const minHeightPx = typeof opts.minHeightPx === 'number' ? opts.minHeightPx : 65;
 
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
       const data = ctx.getImageData(0, 0, W, H).data;
@@ -2810,7 +2813,7 @@
 
           if (
             fw >= Math.max(75, W * 0.14) &&
-            fh >= Math.max(65, H * 0.08) &&
+            fh >= Math.max(minHeightPx, H * minHeightRatio) &&
             areaRatio < 0.90 &&
             aspect < 6.5 &&
             aspect > 0.15 &&
@@ -3032,13 +3035,29 @@
 
     /* ---- Gemini Vision API Config & Caller ---- */
     const GEMINI_CFG_KEY = 'medsnap_gemini_cfg_v1';
-    const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
+    const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash';
+    const GEMINI_FALLBACK_CHAIN = [
+      'gemini-3.5-flash',
+      'gemini-2.5-flash',
+      'gemini-3-flash-preview',
+      'gemini-3.5-flash-lite',
+      'gemini-2.5-flash-lite'
+    ];
 
     function loadGeminiConfig() {
       try {
         const raw = localStorage.getItem(GEMINI_CFG_KEY);
         if (!raw) return null;
-        return JSON.parse(raw);
+        const cfg = JSON.parse(raw);
+        // One-time auto-upgrade from old flash-lite default to higher-tier Flash
+        if (cfg && cfg.apiKey && !localStorage.getItem('medsnap_flash_upgrade_v1')) {
+          localStorage.setItem('medsnap_flash_upgrade_v1', '1');
+          if (!cfg.model || /flash-lite/i.test(cfg.model)) {
+            cfg.model = DEFAULT_GEMINI_MODEL;
+            localStorage.setItem(GEMINI_CFG_KEY, JSON.stringify(cfg));
+          }
+        }
+        return cfg;
       } catch (_) {
         return null;
       }
@@ -3125,16 +3144,16 @@
         .map(m => String(m.name || '').replace(/^models\//, ''))
         .filter(name => /^gemini-/i.test(name) && !/(embedding|tts|audio|live|imagen|veo|robotics)/i.test(name));
 
-      // Sort: prefer newest flash-lite / flash models first
+      // Sort: prefer newest full Flash models first, then Flash-Lite
       const score = (n) => {
         let s = 0;
         if (n === DEFAULT_GEMINI_MODEL) s += 1000;
         const ver = n.match(/gemini-(\d+(?:\.\d+)?)/i);
         if (ver) s += parseFloat(ver[1]) * 100;
-        if (/flash-lite/i.test(n)) s += 45;
-        else if (/flash/i.test(n)) s += 40;
+        if (/flash-lite/i.test(n)) s += 35;
+        else if (/flash/i.test(n)) s += 70;
         else if (/pro/i.test(n)) s += 20;
-        if (/latest|preview/i.test(n)) s -= 2;
+        if (/latest|preview/i.test(n)) s -= 4;
         return s;
       };
       models.sort((a, b) => score(b) - score(a));
@@ -3510,60 +3529,51 @@
       return localResult || { choiceIndex: -1, method: 'ambiguous' };
     }
 
-    async function callGeminiVisionOcr(jpegDataUrl, cfg, options) {
-      const base64Data = jpegDataUrl.includes(',') ? jpegDataUrl.split(',')[1] : jpegDataUrl;
-      const detectColor = Boolean(options.detectColor);
+    function buildGeminiTryModels(preferredModel) {
+      const list = [];
+      const add = (m) => {
+        const clean = String(m || '').replace(/^models\//, '').trim();
+        if (clean && !list.includes(clean)) list.push(clean);
+      };
+      add(preferredModel);
+      for (const m of GEMINI_FALLBACK_CHAIN) add(m);
+      return list;
+    }
 
-      const prompt = [
-        '당신은 대한민국 의과대학 객관식 기출문제 이미지를 정확히 전사하고 분류하는 OCR 도우미입니다.',
-        '첨부된 문제 이미지의 텍스트와 글씨 색상만 분석해 반드시 아래 JSON 형식만 출력하세요(해설·추론·마크다운 설명 금지).',
-        '{',
-        '  "stem": "발문 원문 그대로 (맞춤법·띄어쓰기 정확하게, 한 문장 내 어색한 줄바꿈은 공백으로 자연스럽게 연결. 상단 출제자 워터마크는 제외)",',
-        '  "choices": ["1번 선지 내용 (앞의 1), ① 등 번호 기호는 제거)", "2번 선지 내용", ...],',
-        '  "choice_colors": ["black", "black", "black", "blue", "black"],',
-        '  "blue_choice_number": 0,',
-        '  "choice_y_ranges": [[ymin, ymax], ...],',
-        '  "photo_boxes": [[ymin, xmin, ymax, xmax]]',
-        '}',
-        '규칙:',
-        '1. stem과 choices는 이미지에 적힌 한글·영어·숫자·단위를 오타 없이 최대한 정확하게 옮기세요.',
-        detectColor
-          ? '2. choice_colors 및 blue_choice_number (매우 중요): 기출문제의 정답 선지 1개는 다른 검은색/회색 선지들과 달리 파란색(청색·남색·하늘색) 글씨로 표시되어 있습니다. 밑줄은 정답 표시가 아닙니다. 각 선지의 실제 글자 색상을 하나씩 확인해 choice_colors에 "black" 또는 "blue"로 기록하고, 파란색으로 쓰인 선지의 번호(1부터 시작: 1, 2, 3, 4, 5 중 하나)를 blue_choice_number에 적으세요. 파란색 선지가 전혀 없으면 0을 적으세요.'
-          : '2. choice_colors는 빈 배열 [], blue_choice_number는 0으로 두세요.',
-        '3. choice_y_ranges: choices 배열과 같은 개수로, 각 선지 텍스트가 이미지 전체 높이(0-1000)에서 차지하는 [ymin, ymax] 세로 범위를 순서대로 적으세요.',
-        '4. photo_boxes: 이미지 안에 포함된 임상 사진, 내시경, 세극등, CT/MRI/X-ray, 조직사진, 도표의 바운딩 박스를 0-1000 정규화 좌표 [ymin, xmin, ymax, xmax] 배열로 반환하세요(글자 영역 제외, 사진이 없으면 빈 배열 []).'
-      ].join('\n');
-
-      const tryModels = [(cfg.model || DEFAULT_GEMINI_MODEL).replace(/^models\//, '')];
-      if (!tryModels.includes(DEFAULT_GEMINI_MODEL)) tryModels.push(DEFAULT_GEMINI_MODEL);
-
+    async function callGeminiJsonWithFallback(cfg, parts, responseSchema) {
+      const tryModels = buildGeminiTryModels(cfg.model || DEFAULT_GEMINI_MODEL);
       let lastErr = null;
+
       for (let mIdx = 0; mIdx < tryModels.length; mIdx++) {
         const modelName = tryModels[mIdx];
         const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
+        const genConfig = {
+          temperature: 0.1,
+          responseMimeType: 'application/json'
+        };
+        if (responseSchema) genConfig.responseSchema = responseSchema;
+
         const body = JSON.stringify({
-          contents: [{
-            parts: [
-              { text: prompt },
-              { inline_data: { mime_type: 'image/jpeg', data: base64Data } }
-            ]
-          }],
-          generationConfig: {
-            temperature: 0.1,
-            responseMimeType: 'application/json'
-          }
+          contents: [{ parts }],
+          generationConfig: genConfig
         });
 
-        for (let attempt = 0; attempt < 3; attempt++) {
+        let rateLimited = false;
+        for (let attempt = 0; attempt < 2; attempt++) {
           const res = await fetch(url, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body
           });
 
-          if (res.status === 429 && attempt < 2) {
-            await sleepMs(attempt === 0 ? 4500 : 9000);
-            continue;
+          if (res.status === 429) {
+            if (attempt === 0) {
+              await sleepMs(3500);
+              continue;
+            }
+            rateLimited = true;
+            lastErr = new Error('무료 API 요청 한도 초과(429). 잠시 후 다시 시도하거나 하위 모델로 전환해 주세요.');
+            break; // try next Flash fallback model!
           }
 
           if (!res.ok) {
@@ -3576,16 +3586,27 @@
             if (isModelIssue) {
               lastErr = new Error(msg);
               const suggested = parseSuggestedModelFromError(msg);
-              if (suggested && !tryModels.includes(suggested)) {
-                tryModels.push(suggested);
+              if (suggested && !tryModels.includes(suggested)) tryModels.splice(mIdx + 1, 0, suggested);
+              break;
+            }
+            if (res.status === 400 && responseSchema && /schema|response_schema/i.test(msg)) {
+              // Retry once without responseSchema if an older model rejects schema syntax
+              const fallbackRes = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  contents: [{ parts }],
+                  generationConfig: { temperature: 0.1, responseMimeType: 'application/json' }
+                })
+              });
+              if (fallbackRes.ok) {
+                const fbData = await fallbackRes.json();
+                const fbText = fbData?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
+                if (fbText) return { parsed: extractJsonObject(fbText), usedModel: modelName };
               }
-              break; // try next fallback model
             }
             if (res.status === 400 || res.status === 403) {
               throw new Error(`Gemini API 오류(${res.status}): ${msg}`);
-            }
-            if (res.status === 429) {
-              throw new Error('무료 API 분당 요청 한도 초과(429). 잠시(30초 정도) 기다린 뒤 다시 시도해 주세요.');
             }
             throw new Error(msg);
           }
@@ -3593,10 +3614,11 @@
           const data = await res.json();
           const textPart = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
           if (!textPart) {
-            throw new Error('Gemini가 빈 응답을 반환했습니다.');
+            lastErr = new Error('Gemini가 빈 응답을 반환했습니다.');
+            break;
           }
-          // If a fallback model succeeded, persist it automatically so next images don't fail first
-          if (modelName !== cfg.model) {
+          // Only overwrite saved preferred model when a model is deprecated/404, not on transient 429
+          if (!rateLimited && mIdx > 0 && lastErr && /not found|available|deprecated/i.test(lastErr.message || '')) {
             cfg.model = modelName;
             saveGeminiConfig(cfg);
             renderGeminiUI();
@@ -3607,8 +3629,685 @@
       throw lastErr || new Error('Gemini API 호출에 실패했습니다.');
     }
 
+    async function callGeminiVisionOcr(jpegDataUrl, cfg, options) {
+      const base64Data = jpegDataUrl.includes(',') ? jpegDataUrl.split(',')[1] : jpegDataUrl;
+      const detectColor = Boolean(options.detectColor);
+
+      const prompt = [
+        '당신은 대한민국 의과대학 객관식 기출문제 이미지를 정확히 전사하고 분류하는 OCR 도우미입니다.',
+        '첨부된 문제 이미지의 텍스트와 글씨 색상만 분석해 반드시 JSON으로만 출력하세요(해설·추론 금지).',
+        '규칙:',
+        '1. stem과 choices는 이미지에 적힌 한글·영어·숫자·단위를 오타 없이 최대한 정확하게 옮기세요. 한 문장 내 어색한 줄바꿈은 공백으로 자연스럽게 연결하고 상단 출제자 워터마크는 제외하세요.',
+        '2. choices 각 항목 앞의 1), ① 등 번호 기호는 제거하세요.',
+        detectColor
+          ? '3. choice_colors 및 blue_choice_number (매우 중요): 기출문제의 정답 선지 1개는 다른 검은색/회색 선지들과 달리 파란색(청색·남색·하늘색) 글씨로 표시되어 있습니다. 밑줄은 정답 표시가 아닙니다. 각 선지의 실제 글자 색상을 하나씩 확인해 choice_colors에 "black" 또는 "blue"로 기록하고, 파란색 선지의 번호(1-5)를 blue_choice_number에 적으세요. 파란색 선지가 없으면 0을 적으세요.'
+          : '3. choice_colors는 빈 배열 [], blue_choice_number는 0으로 두세요.',
+        '4. choice_y_ranges: choices 배열과 같은 개수로, 각 선지 텍스트가 이미지 전체 높이(0-1000)에서 차지하는 [ymin, ymax] 정수 범위를 순서대로 적으세요.',
+        '5. photo_boxes: 이미지 안에 포함된 임상 사진, 내시경, 세극등, CT/MRI/X-ray, 조직사진, 도표의 바운딩 박스를 0-1000 정규화 정수 좌표 [ymin, xmin, ymax, xmax] 배열로 반환하세요(사진이 없으면 []).'
+      ].join('\n');
+
+      const schema = {
+        type: 'OBJECT',
+        properties: {
+          stem: { type: 'STRING' },
+          choices: { type: 'ARRAY', items: { type: 'STRING' } },
+          choice_colors: { type: 'ARRAY', items: { type: 'STRING' } },
+          blue_choice_number: { type: 'INTEGER' },
+          choice_y_ranges: {
+            type: 'ARRAY',
+            items: { type: 'ARRAY', items: { type: 'INTEGER' } }
+          },
+          photo_boxes: {
+            type: 'ARRAY',
+            items: { type: 'ARRAY', items: { type: 'INTEGER' } }
+          }
+        },
+        required: ['stem', 'choices', 'blue_choice_number']
+      };
+
+      return callGeminiJsonWithFallback(
+        cfg,
+        [
+          { text: prompt },
+          { inline_data: { mime_type: 'image/jpeg', data: base64Data } }
+        ],
+        schema
+      );
+    }
+
+    /* ---- Local Vertical Column Auto-Splitter + Per-Column Batch OCR ---- */
+    function mergeNarrowLeftMarginStrips(segs, W, H) {
+      const list = segs.map(s => ({ ...s }));
+      const out = [];
+      let i = 0;
+      while (i < list.length) {
+        const s = list[i];
+        if (s.w < W * 0.07 && i + 1 < list.length) {
+          const nxt = list[i + 1];
+          const gap = nxt.x0 - s.x1;
+          const isYearBadge = (s.y1 < H * 0.25 && s.h < H * 0.20 && s.w > W * 0.032 && s.x0 < W * 0.09);
+          if (gap <= W * 0.04 && nxt.w >= W * 0.12 && !isYearBadge) {
+            nxt.x0 = s.x0;
+            nxt.y0 = Math.min(nxt.y0, s.y0);
+            nxt.y1 = Math.max(nxt.y1, s.y1);
+            nxt.w = nxt.x1 - nxt.x0;
+            nxt.h = nxt.y1 - nxt.y0;
+            i++;
+            continue;
+          }
+        }
+        out.push(s);
+        i++;
+      }
+      return out;
+    }
+
+    function detectVerticalColumnsFromCanvas(canvas) {
+      const W = canvas.width;
+      const H = canvas.height;
+      if (W < 180 || H < 120) return [{ x0: 0, y0: 0, x1: W, y1: H }];
+
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      const data = ctx.getImageData(0, 0, W, H).data;
+
+      // Estimate background color from outer border pixels
+      const rs = [], gs = [], bs = [];
+      const sx = Math.max(1, Math.floor(W / 60));
+      const sy = Math.max(1, Math.floor(H / 60));
+      const sample = (x, y) => {
+        const idx = (y * W + x) * 4;
+        rs.push(data[idx]); gs.push(data[idx + 1]); bs.push(data[idx + 2]);
+      };
+      for (let x = 0; x < W; x += sx) { sample(x, 0); sample(x, H - 1); }
+      for (let y = 0; y < H; y += sy) { sample(0, y); sample(W - 1, y); }
+      rs.sort((a, b) => a - b); gs.sort((a, b) => a - b); bs.sort((a, b) => a - b);
+      const mid = Math.floor(rs.length / 2);
+      const bgR = rs[mid] ?? 255, bgG = gs[mid] ?? 255, bgB = bs[mid] ?? 255;
+
+      const nonBg = new Uint8Array(W * H);
+      for (let i = 0, p = 0; i < data.length; i += 4, p++) {
+        if (
+          Math.abs(data[i] - bgR) > 26 ||
+          Math.abs(data[i + 1] - bgG) > 26 ||
+          Math.abs(data[i + 2] - bgB) > 26
+        ) {
+          nonBg[p] = 1;
+        }
+      }
+
+      const y0S = Math.floor(H * 0.02);
+      const y1S = Math.ceil(H * 0.98);
+      const spanH = Math.max(1, y1S - y0S);
+      const colDensity = new Float32Array(W);
+      for (let x = 0; x < W; x++) {
+        let cnt = 0;
+        for (let y = y0S; y < y1S; y++) cnt += nonBg[y * W + x];
+        colDensity[x] = cnt / spanH;
+      }
+
+      const splitRange = (rx0, rx1, thresh, minG) => {
+        const gutters = [];
+        let inG = false, gs = rx0;
+        for (let x = rx0; x < rx1; x++) {
+          const g = colDensity[x] <= thresh;
+          if (g && !inG) { inG = true; gs = x; }
+          else if (!g && inG) {
+            inG = false;
+            if (x - gs >= minG) gutters.push([gs, x]);
+          }
+        }
+        if (inG && rx1 - gs >= minG) gutters.push([gs, rx1]);
+
+        const segs = [];
+        let cur = rx0;
+        for (const [a, b] of gutters) {
+          if (a > cur) segs.push([cur, a]);
+          cur = b;
+        }
+        if (cur < rx1) segs.push([cur, rx1]);
+        return segs;
+      };
+
+      const measure = (x0, x1) => {
+        let minX = x1, maxX = -1, minY = H, maxY = -1;
+        for (let y = 0; y < H; y++) {
+          const off = y * W;
+          for (let x = x0; x < x1; x++) {
+            if (nonBg[off + x]) {
+              if (x < minX) minX = x;
+              if (x > maxX) maxX = x;
+              if (y < minY) minY = y;
+              if (y > maxY) maxY = y;
+            }
+          }
+        }
+        if (maxX < minX || maxY < minY) return null;
+        return {
+          x0: minX,
+          y0: minY,
+          x1: maxX + 1,
+          y1: maxY + 1,
+          w: maxX + 1 - minX,
+          h: maxY + 1 - minY
+        };
+      };
+
+      const minGStrict = Math.max(6, Math.round(W * 0.008));
+      const rawSegs = splitRange(0, W, 0.012, minGStrict);
+      const segs = rawSegs.map(([a, b]) => measure(a, b)).filter(Boolean);
+      const merged = mergeNarrowLeftMarginStrips(segs, W, H);
+      const cols = merged.filter(s => !(s.w < W * 0.08 || (s.w < W * 0.13 && s.h < H * 0.30)));
+
+      // Second pass: if a column is still wide (>= 48% of W) on a landscape slide, split tight 3-column gaps (<= 3% ink)
+      const refined = [];
+      for (const c of cols) {
+        if (W / Math.max(1, H) >= 1.2 && c.w >= W * 0.48) {
+          const subRaw = splitRange(c.x0, c.x1, 0.030, Math.max(5, Math.round(W * 0.005)));
+          const subMeas = subRaw.map(([a, b]) => measure(a, b)).filter(Boolean);
+          const subMerged = mergeNarrowLeftMarginStrips(subMeas, W, H);
+          const subValid = subMerged.filter(m => m.w >= W * 0.14);
+          if (subValid.length >= 2) {
+            refined.push(...subValid);
+            continue;
+          }
+        }
+        refined.push(c);
+      }
+
+      if (!refined.length) return [{ x0: 0, y0: 0, x1: W, y1: H }];
+
+      const padX = Math.max(10, Math.round(W * 0.014));
+      const padY = Math.max(10, Math.round(H * 0.015));
+      return refined.map((c, idx) => {
+        const leftLim = idx > 0 ? Math.floor((refined[idx - 1].x1 + c.x0) / 2) : 0;
+        const rightLim = idx + 1 < refined.length ? Math.floor((c.x1 + refined[idx + 1].x0) / 2) : W;
+        return {
+          x0: Math.max(leftLim, c.x0 - padX),
+          y0: Math.max(0, c.y0 - padY),
+          x1: Math.min(rightLim, c.x1 + padX),
+          y1: Math.min(H, c.y1 + padY)
+        };
+      });
+    }
+
+    function annotateColumnPhotosForGemini(cleanCanvas, photoBoxes) {
+      if (!photoBoxes || !photoBoxes.length) {
+        return cleanCanvas.toDataURL('image/jpeg', 0.88);
+      }
+      const c = document.createElement('canvas');
+      c.width = cleanCanvas.width;
+      c.height = cleanCanvas.height;
+      const ctx = c.getContext('2d');
+      ctx.drawImage(cleanCanvas, 0, 0);
+
+      photoBoxes.forEach((b, idx) => {
+        const tag = `[IMG_${idx + 1}]`;
+        ctx.save();
+        ctx.strokeStyle = '#ef4444';
+        ctx.lineWidth = Math.max(2, Math.round(cleanCanvas.width / 320));
+        ctx.strokeRect(b.x0 + 1, b.y0 + 1, Math.max(4, b.x1 - b.x0 - 2), Math.max(4, b.y1 - b.y0 - 2));
+
+        const fontSize = Math.max(16, Math.min(28, Math.round(cleanCanvas.width / 38)));
+        ctx.font = `bold ${fontSize}px sans-serif`;
+        const tw = ctx.measureText(tag).width;
+        const pad = 6;
+        const bx = Math.max(2, b.x0);
+        const by = Math.max(2, b.y0);
+        ctx.fillStyle = '#dc2626';
+        ctx.fillRect(bx, by, tw + pad * 2, fontSize + pad);
+        ctx.fillStyle = '#ffffff';
+        ctx.textBaseline = 'top';
+        ctx.fillText(tag, bx + pad, by + Math.round(pad / 2));
+        ctx.restore();
+      });
+
+      return c.toDataURL('image/jpeg', 0.88);
+    }
+
+    function detectBlueChoiceInColumnQuestion(cleanCanvas, bg, photoBoxes, numChoices, choiceYRanges, questionYRange) {
+      if (!cleanCanvas || numChoices < 2) return -1;
+      const W = cleanCanvas.width;
+      const H = cleanCanvas.height;
+
+      // Method 1: Slice out this question vertically and reuse full local band + y-range pixel detector!
+      if (Array.isArray(questionYRange) && questionYRange.length === 2) {
+        let qy0 = Math.max(0, Math.floor((Number(questionYRange[0]) / 1000) * H) - 6);
+        let qy1 = Math.min(H, Math.ceil((Number(questionYRange[1]) / 1000) * H) + 6);
+        if (!Number.isNaN(qy0) && !Number.isNaN(qy1) && qy1 - qy0 >= 40) {
+          const sh = qy1 - qy0;
+          const qCanvas = document.createElement('canvas');
+          qCanvas.width = W;
+          qCanvas.height = sh;
+          qCanvas.getContext('2d').drawImage(cleanCanvas, 0, qy0, W, sh, 0, 0, W, sh);
+
+          const relPhotos = (photoBoxes || [])
+            .filter(b => b.y1 > qy0 && b.y0 < qy1)
+            .map(b => ({
+              x0: b.x0,
+              y0: Math.max(0, b.y0 - qy0),
+              x1: b.x1,
+              y1: Math.min(sh, b.y1 - qy0)
+            }));
+
+          let relChoiceYRanges = null;
+          if (Array.isArray(choiceYRanges) && choiceYRanges.length === numChoices) {
+            relChoiceYRanges = choiceYRanges.map(yr => {
+              const ay0 = (Number(yr[0]) / 1000) * H;
+              const ay1 = (Number(yr[1]) / 1000) * H;
+              return [
+                Math.max(0, Math.min(1000, Math.round(((ay0 - qy0) / sh) * 1000))),
+                Math.max(0, Math.min(1000, Math.round(((ay1 - qy0) / sh) * 1000)))
+              ];
+            });
+          }
+
+          const det = detectBlueChoiceOnCanvas(qCanvas, bg, relPhotos, numChoices, relChoiceYRanges);
+          if (det && det.choiceIndex >= 0 && det.choiceIndex < numChoices) {
+            return det.choiceIndex;
+          }
+        }
+      }
+
+      // Method 2: Direct measurement inside choice_y_ranges on the full column canvas
+      if (Array.isArray(choiceYRanges) && choiceYRanges.length === numChoices) {
+        const ctx = cleanCanvas.getContext('2d', { willReadFrequently: true });
+        const data = ctx.getImageData(0, 0, W, H).data;
+        const bgR = bg?.[0] ?? 255, bgG = bg?.[1] ?? 255, bgB = bg?.[2] ?? 255;
+        const bgLum = 0.299 * bgR + 0.587 * bgG + 0.114 * bgB;
+
+        const stats = [];
+        for (const yr of choiceYRanges) {
+          if (!Array.isArray(yr) || yr.length !== 2) return -1;
+          const y0 = Math.max(0, Math.round((Number(yr[0]) / 1000) * H) - 3);
+          const y1 = Math.min(H, Math.round((Number(yr[1]) / 1000) * H) + 3);
+          if (Number.isNaN(y0) || Number.isNaN(y1) || y1 <= y0 + 2) return -1;
+
+          let ink = 0, blue = 0;
+          for (let y = y0; y < y1; y++) {
+            const off = y * W;
+            for (let x = 0; x < W; x++) {
+              // Skip inside clinical photos
+              let inPhoto = false;
+              for (const pb of (photoBoxes || [])) {
+                if (x >= pb.x0 - 4 && x <= pb.x1 + 4 && y >= pb.y0 - 4 && y <= pb.y1 + 4) {
+                  inPhoto = true; break;
+                }
+              }
+              if (inPhoto) continue;
+              const i = (off + x) * 4;
+              const r = data[i], g = data[i + 1], b = data[i + 2];
+              if (Math.abs(r - bgR) > 26 || Math.abs(g - bgG) > 26 || Math.abs(b - bgB) > 26) {
+                ink++;
+                const isBlue = bgLum > 140
+                  ? (b - r >= 18 && b - g >= -12 && b >= 55)
+                  : (b - r >= 22 && b - g >= -12 && b >= 85);
+                if (isBlue) blue++;
+              }
+            }
+          }
+          stats.push({ ink, blue, ratio: blue / Math.max(1, ink) });
+        }
+
+        const ratios = stats.map(s => s.ratio);
+        const sortedR = [...ratios].sort((a, b) => a - b);
+        const med = sortedR[Math.floor(sortedR.length / 2)] || 0;
+        let bestIdx = 0;
+        for (let i = 1; i < stats.length; i++) {
+          if (stats[i].ratio > stats[bestIdx].ratio) bestIdx = i;
+        }
+        const best = stats[bestIdx];
+        const secondR = sortedR.length >= 2 ? sortedR[sortedR.length - 2] : 0;
+        if (best.blue >= 18 && best.ratio >= 0.14 && (best.ratio - med) >= 0.10 && (best.ratio - secondR) >= 0.08) {
+          return bestIdx;
+        }
+      }
+      return -1;
+    }
+
+    async function callGeminiColumnOcr(annotatedDataUrl, cfg, options) {
+      const base64Data = annotatedDataUrl.includes(',') ? annotatedDataUrl.split(',')[1] : annotatedDataUrl;
+      const detectColor = Boolean(options.detectColor);
+      const numTagged = options.numTaggedPhotos || 0;
+
+      const prompt = [
+        '당신은 대한민국 의과대학 객관식 시험지(세로 1개 단) 이미지를 정확히 전사하고 문항별로 분리하는 고정밀 OCR 전문가입니다.',
+        '이 세로 단 이미지에 들어 있는 **모든 객관식/단답식 문항**을 위에서 아래 순서대로 빠짐없이 추출하여 JSON으로 반환하세요.',
+        '규칙:',
+        '1. "출제자 : XXX" 워터마크, 연도 표시("25", "24년" 등), 강의 안내 메모는 문항으로 추출하지 마세요. 단, 문항이 하나도 없는 단이라면 questions를 빈 배열 []로 반환하세요.',
+        '2. 한 문항 안에 a), b), c), d) 같은 보기 문단이나 <보기> 박스가 여러 줄 있어도 절대 다른 문항으로 쪼개지 말고, 해당 문항의 stem에 줄바꿈(\n)으로 모두 포함하세요.',
+        '3. stem은 문제 번호(예: "8. ", "45. ")를 포함해 원문 한글·영어·숫자·단위를 오타 없이 정확히 옮기세요. 한 문장 내 어색한 줄바꿈은 공백으로 자연스럽게 이으세요.',
+        '4. choices는 1), 2), 3), 4), 5) 또는 ①-⑤ 선지 텍스트만 순서대로 담되, 앞의 번호 기호(1), ① 등)는 제거하세요.',
+        detectColor
+          ? '5. blue_choice_number (매우 중요): 각 문항에서 정답 선지 1개는 다른 검은색/회색 선지들과 달리 파란색(청색·남색·하늘색) 글씨로 적혀 있습니다. 밑줄은 무시하고 실제 글자 색상이 파란색인 선지 번호(1-5)를 적으세요. 파란색 선지가 없으면 0을 적으세요.'
+          : '5. blue_choice_number는 0으로 두세요.',
+        '6. question_y_range: 각 문항이 이 단 이미지 전체 높이(0-1000)에서 차지하는 [ymin, ymax] 정수 범위를 적으세요.',
+        '7. choice_y_ranges: choices와 같은 개수로, 각 선지 텍스트가 이 단 이미지 전체 높이(0-1000)에서 차지하는 [ymin, ymax] 정수 범위를 순서대로 적으세요.',
+        numTagged > 0
+          ? `8. photo_ids: 이미지 속 임상 사진 좌상단에 빨간 태그 [IMG_1] ... [IMG_${numTagged}]가 표시되어 있습니다. 각 문항에 속하는 임상 사진의 숫자 번호만 photo_ids 배열에 넣으세요(예: [1], 없으면 []).`
+          : '8. photo_ids는 빈 배열 []로 두세요.',
+        '9. extra_photo_boxes: 빨간 [IMG_n] 태그가 붙지 않은 임상 사진/도표가 어떤 문항에 추가로 들어 있을 때만 0-1000 좌표 [ymin, xmin, ymax, xmax]를 적으세요. 이미 태그가 붙어 있거나 사진이 없으면 빈 배열 []로 두세요.'
+      ].join('\n');
+
+      const schema = {
+        type: 'OBJECT',
+        properties: {
+          questions: {
+            type: 'ARRAY',
+            items: {
+              type: 'OBJECT',
+              properties: {
+                qnum: { type: 'STRING' },
+                stem: { type: 'STRING' },
+                choices: { type: 'ARRAY', items: { type: 'STRING' } },
+                blue_choice_number: { type: 'INTEGER' },
+                question_y_range: { type: 'ARRAY', items: { type: 'INTEGER' } },
+                choice_y_ranges: {
+                  type: 'ARRAY',
+                  items: { type: 'ARRAY', items: { type: 'INTEGER' } }
+                },
+                photo_ids: { type: 'ARRAY', items: { type: 'INTEGER' } },
+                extra_photo_boxes: {
+                  type: 'ARRAY',
+                  items: { type: 'ARRAY', items: { type: 'INTEGER' } }
+                }
+              },
+              required: ['stem', 'choices', 'blue_choice_number']
+            }
+          }
+        },
+        required: ['questions']
+      };
+
+      return callGeminiJsonWithFallback(
+        cfg,
+        [
+          { text: prompt },
+          { inline_data: { mime_type: 'image/jpeg', data: base64Data } }
+        ],
+        schema
+      );
+    }
+
+    async function processQuestionImagesByColumns(loadedImages) {
+      if (!loadedImages || !loadedImages.length) return;
+
+      const engine = document.getElementById('imgqOcrEngine').value;
+      const autoCrop = document.getElementById('optImgAutoCrop').checked;
+      const detectColor = document.getElementById('optImgDetectColor').checked;
+      const deckName = document.getElementById('imgqDeckName').value.trim() || '사진 문제 덱';
+
+      if (engine !== 'gemini') {
+        showToast('세로 단 자동 통째 OCR은 Gemini Vision 엔진에서 동작합니다. 엔진을 Gemini로 전환하거나 "1장=1문항" 모드를 사용해 주세요.', 'error');
+        return;
+      }
+
+      const geminiCfg = loadGeminiConfig();
+      if (!geminiCfg || !geminiCfg.apiKey) {
+        showToast('Gemini Vision을 쓰려면 먼저 무료 API 키를 등록해 주세요.', 'error');
+        switchView('backup');
+        setTimeout(() => {
+          document.getElementById('geminiApiCard')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          document.getElementById('geminiApiKeyInput')?.focus();
+        }, 120);
+        return;
+      }
+
+      const pWrap = document.getElementById('imgqProgressWrap');
+      const pBar = document.getElementById('imgqProgressBar');
+      const pText = document.getElementById('imgqProgressText');
+      const pPct = document.getElementById('imgqProgressPct');
+      pWrap.style.display = 'block';
+      pBar.style.width = '5%';
+      pPct.textContent = '5%';
+
+      // Step 1: Locally split every uploaded image into vertical columns (instant!)
+      const colJobs = [];
+      for (let pIdx = 0; pIdx < loadedImages.length; pIdx++) {
+        const it = loadedImages[pIdx];
+        const imgEl = it.imgEl;
+        const natW = imgEl.naturalWidth || imgEl.width;
+        const natH = imgEl.naturalHeight || imgEl.height;
+
+        // Render page onto analysis canvas (max 2200px wide for crisp splitting)
+        const maxPageW = 2200;
+        let pw = natW, ph = natH;
+        if (pw > maxPageW) {
+          ph = Math.round((ph * maxPageW) / pw);
+          pw = maxPageW;
+        }
+        const pageCanvas = document.createElement('canvas');
+        pageCanvas.width = pw;
+        pageCanvas.height = ph;
+        const pctx = pageCanvas.getContext('2d', { willReadFrequently: true });
+        pctx.fillStyle = '#ffffff';
+        pctx.fillRect(0, 0, pw, ph);
+        pctx.drawImage(imgEl, 0, 0, pw, ph);
+
+        const cols = detectVerticalColumnsFromCanvas(pageCanvas);
+        cols.forEach((colBox, cIdx) => {
+          colJobs.push({
+            fileName: it.name,
+            colNum: cIdx + 1,
+            totalCols: cols.length,
+            imgEl,
+            sx: Math.round((colBox.x0 / pw) * natW),
+            sy: Math.round((colBox.y0 / ph) * natH),
+            sw: Math.max(20, Math.round(((colBox.x1 - colBox.x0) / pw) * natW)),
+            sh: Math.max(20, Math.round(((colBox.y1 - colBox.y0) / ph) * natH))
+          });
+        });
+      }
+
+      let totalExtracted = 0;
+      let failedCols = 0;
+
+      try {
+        for (let j = 0; j < colJobs.length; j++) {
+          const job = colJobs[j];
+          const pct = Math.max(8, Math.round((j / colJobs.length) * 100));
+          const colLabel = job.totalCols > 1 ? `${job.fileName} (${job.colNum}/${job.totalCols}단)` : job.fileName;
+          pText.textContent = `[${colLabel}] (${j + 1} / ${colJobs.length}단) ✨ 상위 Flash 모델로 통째 OCR 중...`;
+          pBar.style.width = `${pct}%`;
+          pPct.textContent = `${pct}%`;
+
+          try {
+            // Build high-resolution clean column canvas (upscale narrow columns for crystal-clear OCR & blue ink)
+            let cw = job.sw;
+            let ch = job.sh;
+            if (cw < 920) {
+              const up = Math.min(2.6, 980 / cw);
+              cw = Math.round(cw * up);
+              ch = Math.round(ch * up);
+            }
+            const maxColH = 2400;
+            const maxColW = 1500;
+            if (ch > maxColH) { cw = Math.round((cw * maxColH) / ch); ch = maxColH; }
+            if (cw > maxColW) { ch = Math.round((ch * maxColW) / cw); cw = maxColW; }
+
+            const cleanColCanvas = document.createElement('canvas');
+            cleanColCanvas.width = cw;
+            cleanColCanvas.height = ch;
+            const cctx = cleanColCanvas.getContext('2d', { willReadFrequently: true });
+            cctx.fillStyle = '#ffffff';
+            cctx.fillRect(0, 0, cw, ch);
+            cctx.imageSmoothingEnabled = true;
+            cctx.imageSmoothingQuality = 'high';
+            cctx.drawImage(job.imgEl, job.sx, job.sy, job.sw, job.sh, 0, 0, cw, ch);
+
+            // Locally detect clinical photos inside this column (unannotated clean canvas)
+            const det = detectPhotoRegionsFromCanvas(cleanColCanvas, { minHeightRatio: 0.045, minHeightPx: 55 });
+            const photoBoxes = det.boxes;
+            const bg = det.bg;
+            const cleanCroppedPhotos = autoCrop
+              ? photoBoxes.map(b => cropBoxFromCanvas(cleanColCanvas, b))
+              : [];
+
+            // Prepare annotated JPEG for Gemini (with [IMG_1], [IMG_2] tags on photos)
+            const annotatedDataUrl = await compressImageDataUrl(
+              annotateColumnPhotosForGemini(cleanColCanvas, autoCrop ? photoBoxes : []),
+              1800,
+              0.88
+            );
+            const cleanColDataUrl = await compressImageDataUrl(cleanColCanvas.toDataURL('image/jpeg', 0.86), 1400, 0.84);
+
+            const { parsed: g, usedModel } = await callGeminiColumnOcr(annotatedDataUrl, geminiCfg, {
+              detectColor,
+              numTaggedPhotos: autoCrop ? photoBoxes.length : 0
+            });
+
+            const qList = Array.isArray(g?.questions) ? g.questions : [];
+            const baseFile = job.fileName.replace(/\.(png|jpe?g|webp|bmp)$/i, '');
+
+            for (let qi = 0; qi < qList.length; qi++) {
+              const q = qList[qi];
+              const stem = String(q?.stem || '').trim();
+              const choices = Array.isArray(q?.choices)
+                ? q.choices.map(x => cleanChoiceText(String(x || ''))).filter(Boolean)
+                : [];
+              if (!stem && choices.length < 2) continue;
+
+              // Attach matching clinical photos from clean unannotated canvas
+              const qImages = [];
+              const usedPhotoIds = new Set();
+              if (autoCrop && Array.isArray(q.photo_ids)) {
+                for (const pid of q.photo_ids) {
+                  const pIdx = parseInt(pid, 10) - 1;
+                  if (pIdx >= 0 && pIdx < cleanCroppedPhotos.length && !usedPhotoIds.has(pIdx)) {
+                    usedPhotoIds.add(pIdx);
+                    qImages.push(cleanCroppedPhotos[pIdx]);
+                  }
+                }
+              }
+
+              // Also handle any extra_photo_boxes that weren't locally tagged
+              if (autoCrop && Array.isArray(q.extra_photo_boxes) && q.extra_photo_boxes.length > 0) {
+                for (const eb of q.extra_photo_boxes) {
+                  if (!Array.isArray(eb) || eb.length !== 4) continue;
+                  const [ymin, xmin, ymax, xmax] = eb.map(Number);
+                  if ([ymin, xmin, ymax, xmax].some(v => Number.isNaN(v))) continue;
+                  const candBox = {
+                    x0: Math.max(0, Math.round((xmin / 1000) * cw)),
+                    y0: Math.max(0, Math.round((ymin / 1000) * ch)),
+                    x1: Math.min(cw, Math.round((xmax / 1000) * cw)),
+                    y1: Math.min(ch, Math.round((ymax / 1000) * ch))
+                  };
+                  const overlapsTagged = photoBoxes.some((pb, pi) => {
+                    if (!usedPhotoIds.has(pi)) return false;
+                    const ix = Math.max(0, Math.min(pb.x1, candBox.x1) - Math.max(pb.x0, candBox.x0));
+                    const iy = Math.max(0, Math.min(pb.y1, candBox.y1) - Math.max(pb.y0, candBox.y0));
+                    const inter = ix * iy;
+                    const area = Math.max(1, (candBox.x1 - candBox.x0) * (candBox.y1 - candBox.y0));
+                    return inter / area > 0.45;
+                  });
+                  if (!overlapsTagged && isLikelyPhotoBox(cleanColCanvas, bg, candBox)) {
+                    qImages.push(cropBoxFromCanvas(cleanColCanvas, candBox));
+                  }
+                }
+              }
+
+              // Per-question snapshot slice for manual re-cropping or inspection
+              let qPageImage = cleanColDataUrl;
+              if (Array.isArray(q.question_y_range) && q.question_y_range.length === 2) {
+                const sy0 = Math.max(0, Math.floor((Number(q.question_y_range[0]) / 1000) * ch) - 10);
+                const sy1 = Math.min(ch, Math.ceil((Number(q.question_y_range[1]) / 1000) * ch) + 10);
+                if (!Number.isNaN(sy0) && !Number.isNaN(sy1) && sy1 - sy0 >= 50) {
+                  qPageImage = cropBoxFromCanvas(cleanColCanvas, { x0: 0, y0: sy0, x1: cw, y1: sy1 });
+                }
+              }
+
+              // Dual Blue Answer Choice Detection (Local pixel check + Flash Vision)
+              let answerChoiceIndex = -1;
+              let colorDetected = false;
+              let answer = '';
+
+              if (detectColor && choices.length >= 2) {
+                const pixIdx = detectBlueChoiceInColumnQuestion(
+                  cleanColCanvas,
+                  bg,
+                  photoBoxes,
+                  choices.length,
+                  q.choice_y_ranges,
+                  q.question_y_range
+                );
+                const aiNum = parseInt(q.blue_choice_number, 10);
+                const aiIdx = (!Number.isNaN(aiNum) && aiNum >= 1 && aiNum <= choices.length) ? aiNum - 1 : -1;
+
+                if (pixIdx >= 0) {
+                  answerChoiceIndex = pixIdx;
+                  colorDetected = true;
+                } else if (aiIdx >= 0) {
+                  answerChoiceIndex = aiIdx;
+                  colorDetected = true;
+                }
+              }
+
+              if (answerChoiceIndex >= 0) {
+                answer = `${answerChoiceIndex + 1}번: ${choices[answerChoiceIndex]}`;
+              }
+
+              const qnumStr = String(q.qnum || '').replace(/[^0-9A-Za-z-]/g, '').trim();
+              const displayLabel = qnumStr
+                ? `${baseFile} · ${qnumStr}번`
+                : `${baseFile} · ${job.colNum}단 #${qi + 1}`;
+
+              imgqPreviewCards.push({
+                _include: true,
+                _filename: displayLabel,
+                _ocrBadge: `✨ ${usedModel.replace(/^gemini-/, '')}`,
+                _autoCropped: qImages.length > 0,
+                _colorDetected: colorDetected,
+                deck: deckName,
+                stem,
+                choices,
+                answer,
+                answerChoiceIndex,
+                explanation: '',
+                images: qImages,
+                pageImage: qPageImage,
+                sourcePage: null
+              });
+              totalExtracted++;
+            }
+
+            renderImgqPreview();
+
+            // Gentle pacing between column calls
+            if (j < colJobs.length - 1) {
+              await sleepMs(1100);
+            }
+          } catch (colErr) {
+            console.error(`Column [${colLabel}] failed:`, colErr);
+            failedCols++;
+            showToast(`[${colLabel}] 인식 실패: ${colErr.message}`, 'error');
+            if (/API 키 오류|인증 실패/i.test(colErr.message || '')) break;
+          }
+        }
+
+        pBar.style.width = '100%';
+        pPct.textContent = '100%';
+        renderImgqPreview();
+
+        if (totalExtracted > 0 && failedCols === 0) {
+          showToast(`⚡ ${colJobs.length}개 단에서 총 ${totalExtracted}개 문항을 자동 추출했습니다!`, 'success');
+        } else if (totalExtracted > 0) {
+          showToast(`${totalExtracted}개 문항 추출 완료 (${failedCols}개 단 실패)`, 'info');
+        } else if (failedCols === 0) {
+          showToast('이미지에서 문항을 찾지 못했습니다. "문항 네모 지정" 모드를 시도해 보세요.', 'info');
+        }
+      } catch (err) {
+        console.error(err);
+        showToast('단 분할 OCR 오류: ' + err.message, 'error');
+      } finally {
+        setTimeout(() => { pWrap.style.display = 'none'; }, 500);
+      }
+    }
+
     /* ---- Multi-Crop Studio State & AI Auto-Detect + Interactive Edit ---- */
-    let imgqUploadMode = localStorage.getItem('medsnap_imgq_upload_mode') || 'multicrop';
+    if (!localStorage.getItem('medsnap_imgq_mode_v2')) {
+      localStorage.setItem('medsnap_imgq_mode_v2', '1');
+      localStorage.setItem('medsnap_imgq_upload_mode', 'column');
+    }
+    let imgqUploadMode = localStorage.getItem('medsnap_imgq_upload_mode') || 'column';
     let mcPages = []; // [{ name, imgEl, naturalW, naturalH, boxes: [{ x0, y0, x1, y1, qnum }], history: [], aiDetected: false }]
     let mcCurrentPage = 0;
     let mcZoomMode = 'fit'; // 'fit' | 1.35 | 1.8
@@ -3618,7 +4317,7 @@
     let mcAction = null; // { type: 'draw'|'move'|'resize', idx, handle, startX, startY, origBox, snapshot, moved, x, y, w, h }
 
     function setImgqUploadMode(mode) {
-      imgqUploadMode = mode === 'single' ? 'single' : 'multicrop';
+      imgqUploadMode = ['column', 'multicrop', 'single'].includes(mode) ? mode : 'column';
       localStorage.setItem('medsnap_imgq_upload_mode', imgqUploadMode);
       document.querySelectorAll('#imgqUploadModeSeg .mode-seg-btn').forEach(btn => {
         btn.classList.toggle('active', btn.dataset.imgqMode === imgqUploadMode);
@@ -3626,12 +4325,16 @@
       const titleEl = document.getElementById('imgqDropTitle');
       const descEl = document.getElementById('imgqDropDesc');
       const hintEl = document.getElementById('imgqModeHint');
-      if (imgqUploadMode === 'multicrop') {
-        titleEl.textContent = '여러 문항이 들어 있는 큰 사진 파일을 드래그하거나 선택하세요';
-        descEl.textContent = 'JPG, PNG, WEBP 여러 장 동시 업로드 가능 · 올리면 AI가 문항별 네모를 먼저 자동 탐지합니다 (Ctrl+V 지원)';
-        hintEl.textContent = 'AI가 각 문항 네모를 먼저 그려주며, 크기·위치만 다듬어 한 번에 OCR합니다.';
+      if (imgqUploadMode === 'column') {
+        titleEl.textContent = '여러 문항이 들어 있는 기출 사진 파일을 드래그하거나 선택하세요';
+        descEl.textContent = 'JPG, PNG, WEBP 여러 장 동시 업로드 가능 · 2단·3단 자동 분할 후 단별 통째 OCR 실행 (Ctrl+V 지원)';
+        hintEl.textContent = '브라우저가 2단·3단을 자동 분할한 뒤, 단 단위로 문항·사진·파란 정답을 한 번에 추출합니다.';
+      } else if (imgqUploadMode === 'multicrop') {
+        titleEl.textContent = '문항 영역을 직접/자동 지정할 사진 파일을 드래그하거나 선택하세요';
+        descEl.textContent = 'JPG, PNG, WEBP 여러 장 동시 업로드 가능 · 네모를 확인·수정한 뒤 1문항씩 정밀 OCR합니다 (Ctrl+V 지원)';
+        hintEl.textContent = '네모 박스를 직접 조정하거나 원하는 문항만 골라 1문항씩 정밀 OCR할 때 유용합니다.';
       } else {
-        titleEl.textContent = '문제 사진 파일을 여기로 드래그하거나 클릭해서 선택하세요';
+        titleEl.textContent = '1문항씩 잘라 둔 문제 사진 파일을 드래그하거나 선택하세요';
         descEl.textContent = '1장 = 1문항 캡처를 여러 장 올리면 바로 임상 사진 분리 + OCR을 실행합니다 (Ctrl+V 지원)';
         hintEl.textContent = '이미 1문항씩 잘라 둔 캡처를 올릴 때 가장 빠릅니다.';
       }
@@ -3712,8 +4415,47 @@
       return inter / (areaA + areaB - inter);
     }
 
+    function normalizeDetectedBoxCoords(rawBox, cw, ch) {
+      let ymin, xmin, ymax, xmax;
+      if (Array.isArray(rawBox) && rawBox.length === 4) {
+        [ymin, xmin, ymax, xmax] = rawBox.map(Number);
+      } else if (rawBox && typeof rawBox === 'object') {
+        ymin = Number(rawBox.ymin ?? rawBox.y0 ?? rawBox.top);
+        xmin = Number(rawBox.xmin ?? rawBox.x0 ?? rawBox.left);
+        ymax = Number(rawBox.ymax ?? rawBox.y1 ?? rawBox.bottom);
+        xmax = Number(rawBox.xmax ?? rawBox.x1 ?? rawBox.right);
+      } else {
+        return null;
+      }
+      if ([ymin, xmin, ymax, xmax].some(v => Number.isNaN(v))) return null;
+      if (ymin > ymax) [ymin, ymax] = [ymax, ymin];
+      if (xmin > xmax) [xmin, xmax] = [xmax, xmin];
+
+      const maxVal = Math.max(ymin, xmin, ymax, xmax);
+      let nx0, ny0, nx1, ny1;
+      if (maxVal <= 1.05) {
+        // 0.0-1.0 normalized floats
+        nx0 = xmin; ny0 = ymin; nx1 = xmax; ny1 = ymax;
+      } else if (maxVal <= 1005) {
+        // 0-1000 Gemini standard normalized integers
+        nx0 = xmin / 1000; ny0 = ymin / 1000; nx1 = xmax / 1000; ny1 = ymax / 1000;
+      } else {
+        // Raw pixel coordinates
+        nx0 = xmin / Math.max(1, cw);
+        ny0 = ymin / Math.max(1, ch);
+        nx1 = xmax / Math.max(1, cw);
+        ny1 = ymax / Math.max(1, ch);
+      }
+      const padX = 0.006, padY = 0.006;
+      const x0 = Math.max(0, Math.min(1, nx0 - padX));
+      const y0 = Math.max(0, Math.min(1, ny0 - padY));
+      const x1 = Math.max(0, Math.min(1, nx1 + padX));
+      const y1 = Math.max(0, Math.min(1, ny1 + padY));
+      if (x1 - x0 < 0.04 || y1 - y0 < 0.03) return null;
+      return { x0, y0, x1, y1 };
+    }
+
     async function callGeminiDetectQuestionBoxes(imgEl, cfg) {
-      // Prepare clean JPEG capped at 1600px max side
       const natW = imgEl.naturalWidth || imgEl.width;
       const natH = imgEl.naturalHeight || imgEl.height;
       const maxSide = 1600;
@@ -3725,7 +4467,7 @@
       const c = document.createElement('canvas');
       c.width = cw;
       c.height = ch;
-      const ctx = c.getContext('2d');
+      const ctx = c.getContext('2d', { willReadFrequently: true });
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(0, 0, cw, ch);
       ctx.drawImage(imgEl, 0, 0, cw, ch);
@@ -3734,117 +4476,75 @@
 
       const prompt = [
         '당신은 대한민국 의과대학 객관식 시험지·기출문제 이미지에서 개별 문항의 영역을 정확히 찾아내는 레이아웃 분석기입니다.',
-        '이 이미지에 들어 있는 모든 개별 문항(사진이 있는 문항과 사진이 없는 텍스트 전용 문항 모두 포함)의 바운딩 박스를 찾아 아래 JSON 형식만 출력하세요(마크다운 설명 금지).',
-        '{',
-        '  "questions": [',
-        '    { "qnum": "23", "box_2d": [ymin, xmin, ymax, xmax] }',
-        '  ]',
-        '}',
+        '이 이미지에 들어 있는 모든 개별 문항(사진 유무 상관없이 전부)의 바운딩 박스를 0-1000 정수 좌표 [ymin, xmin, ymax, xmax]로 반환하세요.',
         '규칙:',
-        '1. box_2d는 이미지 전체 크기 대비 0-1000 정규화 정수 좌표 [ymin, xmin, ymax, xmax]입니다.',
-        '2. 각 문항의 box_2d는 반드시 해당 문항의 문제 번호, 발문 전체, 그 문항에 속한 임상 사진/도표 전체, 그리고 1번-5번(또는 ①-⑤) 선지 전체를 빠짐없이 포함해야 합니다.',
-        '3. 한 문항 안의 텍스트와 임상 사진을 별도 박스로 쪼개지 말고, 반드시 하나의 문항 박스로 묶으세요.',
-        '4. 1단, 2단, 3단 배치 모두 지원합니다. 왼쪽 단 위에서 아래로, 다음 가운데 단 위에서 아래로, 다음 오른쪽 단 위에서 아래 순서로 나열하세요.',
-        '5. "25년" 같은 큰 장식 문구, "출제자: ..." 표시, 페이지 번호, 빈 여백은 문항으로 포함하지 마세요.',
-        '6. 사진이 없는 텍스트 문항도 절대로 빠뜨리지 말고 모든 문항을 포함하세요. qnum에는 문항 번호 숫자만(없으면 빈 문자열 "") 적으세요.'
+        '1. 각 문항의 box_2d는 문제 번호, 발문 전체, 임상 사진/도표 전체, 1-5번 선지 전체를 하나로 묶어야 합니다.',
+        '2. 1단, 2단, 3단 배치 모두 왼쪽 단 위에서 아래 순서로 나열하세요.',
+        '3. "25", "24년", "출제자: ..." 같은 장식·메모는 제외하고 실제 문제만 포함하세요.'
       ].join('\n');
 
-      const tryModels = [(cfg.model || DEFAULT_GEMINI_MODEL).replace(/^models\//, '')];
-      if (!tryModels.includes(DEFAULT_GEMINI_MODEL)) tryModels.push(DEFAULT_GEMINI_MODEL);
-
-      let lastErr = null;
-      for (let mIdx = 0; mIdx < tryModels.length; mIdx++) {
-        const modelName = tryModels[mIdx];
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
-        const body = JSON.stringify({
-          contents: [{
-            parts: [
-              { text: prompt },
-              { inline_data: { mime_type: 'image/jpeg', data: base64Data } }
-            ]
-          }],
-          generationConfig: {
-            temperature: 0.1,
-            responseMimeType: 'application/json'
-          }
-        });
-
-        for (let attempt = 0; attempt < 3; attempt++) {
-          const res = await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body
-          });
-
-          if (res.status === 429 && attempt < 2) {
-            await sleepMs(attempt === 0 ? 4500 : 9000);
-            continue;
-          }
-
-          if (!res.ok) {
-            const errData = await res.json().catch(() => ({}));
-            const msg = errData?.error?.message || `HTTP ${res.status}`;
-            const isModelIssue =
-              res.status === 404 ||
-              /no longer available|not found|deprecated|update your code/i.test(msg);
-
-            if (isModelIssue) {
-              lastErr = new Error(msg);
-              const suggested = parseSuggestedModelFromError(msg);
-              if (suggested && !tryModels.includes(suggested)) tryModels.push(suggested);
-              break;
-            }
-            if (res.status === 400 || res.status === 403) {
-              throw new Error(`Gemini API 오류(${res.status}): ${msg}`);
-            }
-            if (res.status === 429) {
-              throw new Error('무료 API 요청 한도 초과(429). 잠시 후 다시 시도해 주세요.');
-            }
-            throw new Error(msg);
-          }
-
-          const data = await res.json();
-          const textPart = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
-          if (!textPart) throw new Error('AI가 빈 응답을 반환했습니다.');
-
-          if (modelName !== cfg.model) {
-            cfg.model = modelName;
-            saveGeminiConfig(cfg);
-            renderGeminiUI();
-          }
-
-          const parsed = extractJsonObject(textPart);
-          const rawList = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.questions) ? parsed.questions : []);
-
-          const cleanBoxes = [];
-          for (const q of rawList) {
-            const b = q?.box_2d || q?.box || q?.bbox;
-            if (!Array.isArray(b) || b.length !== 4) continue;
-            let [ymin, xmin, ymax, xmax] = b.map(Number);
-            if ([ymin, xmin, ymax, xmax].some(v => Number.isNaN(v))) continue;
-            if (ymin > ymax) [ymin, ymax] = [ymax, ymin];
-            if (xmin > xmax) [xmin, xmax] = [xmax, xmin];
-
-            // Convert 0-1000 to 0-1 with gentle safety margin so left choice numbers / bottom lines don't clip
-            const padX = 0.006;
-            const padY = 0.006;
-            const x0 = Math.max(0, Math.min(1, xmin / 1000 - padX));
-            const y0 = Math.max(0, Math.min(1, ymin / 1000 - padY));
-            const x1 = Math.max(0, Math.min(1, xmax / 1000 + padX));
-            const y1 = Math.max(0, Math.min(1, ymax / 1000 + padY));
-            if (x1 - x0 < 0.04 || y1 - y0 < 0.03) continue;
-
-            const qnum = String(q?.qnum || '').replace(/[^0-9A-Za-z-]/g, '').trim();
-            const cand = { x0, y0, x1, y1, qnum };
-            if (!cleanBoxes.some(ex => computeBoxIoU(ex, cand) > 0.84)) {
-              cleanBoxes.push(cand);
+      const schema = {
+        type: 'OBJECT',
+        properties: {
+          questions: {
+            type: 'ARRAY',
+            items: {
+              type: 'OBJECT',
+              properties: {
+                qnum: { type: 'STRING' },
+                box_2d: { type: 'ARRAY', items: { type: 'INTEGER' } }
+              },
+              required: ['box_2d']
             }
           }
+        },
+        required: ['questions']
+      };
 
-          return sortMcBoxesReadingOrder(cleanBoxes);
+      const { parsed } = await callGeminiJsonWithFallback(
+        cfg,
+        [
+          { text: prompt },
+          { inline_data: { mime_type: 'image/jpeg', data: base64Data } }
+        ],
+        schema
+      );
+
+      let rawList = [];
+      if (Array.isArray(parsed)) rawList = parsed;
+      else if (Array.isArray(parsed?.questions)) rawList = parsed.questions;
+      else if (Array.isArray(parsed?.boxes)) rawList = parsed.boxes;
+      else if (Array.isArray(parsed?.items)) rawList = parsed.items;
+      else if (parsed && typeof parsed === 'object') {
+        const firstArr = Object.values(parsed).find(v => Array.isArray(v));
+        if (firstArr) rawList = firstArr;
+      }
+
+      const cleanBoxes = [];
+      for (const q of rawList) {
+        const rawB = Array.isArray(q) ? q : (q?.box_2d || q?.box || q?.bbox || q?.bounding_box || q);
+        const norm = normalizeDetectedBoxCoords(rawB, cw, ch);
+        if (!norm) continue;
+        const qnum = String(q?.qnum || q?.number || q?.label || '').replace(/[^0-9A-Za-z-]/g, '').trim();
+        const cand = { ...norm, qnum };
+        if (!cleanBoxes.some(ex => computeBoxIoU(ex, cand) > 0.84)) {
+          cleanBoxes.push(cand);
         }
       }
-      throw lastErr || new Error('AI 문항 자동 탐지에 실패했습니다.');
+
+      if (cleanBoxes.length > 0) {
+        return sortMcBoxesReadingOrder(cleanBoxes);
+      }
+
+      // Fallback: locally detect vertical columns so user at least gets instant column boxes instead of 0
+      const localCols = detectVerticalColumnsFromCanvas(c);
+      return localCols.map(col => ({
+        x0: col.x0 / cw,
+        y0: col.y0 / ch,
+        x1: col.x1 / cw,
+        y1: col.y1 / ch,
+        qnum: ''
+      }));
     }
 
     function setMcAiLoading(busy, text) {
@@ -4386,6 +5086,21 @@
       }
       if (!imgFiles.length) {
         showToast('이미지 파일(JPG, PNG, WEBP)을 선택해 주세요.', 'error');
+        return;
+      }
+
+      if (imgqUploadMode === 'column') {
+        try {
+          const loaded = [];
+          for (let i = 0; i < imgFiles.length; i++) {
+            const f = imgFiles[i];
+            const imgEl = await loadImageElementFromFile(f);
+            loaded.push({ name: f.name || `사진 ${i + 1}`, imgEl });
+          }
+          await processQuestionImagesByColumns(loaded);
+        } catch (err) {
+          showToast('이미지 불러오기 실패: ' + err.message, 'error');
+        }
         return;
       }
 
