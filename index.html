@@ -639,6 +639,21 @@
       padding: 14px;
       align-items: start;
     }
+    .item-row.ocr-failed {
+      border-color: rgba(239, 68, 68, 0.55);
+      background: var(--danger-soft);
+    }
+    .ocr-error-banner {
+      padding: 8px 11px;
+      border-radius: 8px;
+      background: var(--bg-elev);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      color: var(--danger);
+      font-size: 0.82rem;
+      line-height: 1.45;
+      margin-bottom: 8px;
+      word-break: break-word;
+    }
     @media (max-width: 680px) {
       .item-row { grid-template-columns: 1fr; }
     }
@@ -1333,6 +1348,7 @@
                 </p>
               </div>
               <div class="row">
+                <button class="btn btn-warning btn-sm" id="btnRetryFailedImgq" style="display: none;">🔄 실패한 0개 다시 OCR</button>
                 <button class="btn btn-ghost btn-sm" id="btnCancelImgqPreview">초기화</button>
                 <button class="btn btn-success" id="btnSaveImgqParsed">선택한 카드 덱에 저장</button>
               </div>
@@ -3557,22 +3573,33 @@
           generationConfig: genConfig
         });
 
-        let rateLimited = false;
+        let hadTransient = false;
         for (let attempt = 0; attempt < 2; attempt++) {
-          const res = await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body
-          });
-
-          if (res.status === 429) {
+          let res;
+          try {
+            res = await fetch(url, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body
+            });
+          } catch (netErr) {
+            lastErr = new Error('네트워크 연결 오류: ' + (netErr?.message || '요청 실패'));
+            hadTransient = true;
             if (attempt === 0) {
-              await sleepMs(3500);
+              await sleepMs(2000);
               continue;
             }
-            rateLimited = true;
-            lastErr = new Error('무료 API 요청 한도 초과(429). 잠시 후 다시 시도하거나 하위 모델로 전환해 주세요.');
-            break; // try next Flash fallback model!
+            break;
+          }
+
+          if (res.status === 429) {
+            hadTransient = true;
+            lastErr = new Error('무료 API 요청 한도 초과(429). 잠시 후 다시 시도해 주세요.');
+            if (attempt === 0) {
+              await sleepMs(3000);
+              continue;
+            }
+            break; // fallback to next Flash model
           }
 
           if (!res.ok) {
@@ -3581,6 +3608,22 @@
             const isModelIssue =
               res.status === 404 ||
               /no longer available|not found|deprecated|update your code/i.test(msg);
+            const isOverload =
+              res.status === 503 ||
+              res.status === 500 ||
+              res.status === 502 ||
+              res.status === 504 ||
+              /high demand|overloaded|temporarily unavailable|unavailable|try again|resource exhausted/i.test(msg);
+
+            if (isOverload) {
+              hadTransient = true;
+              lastErr = new Error(`서버 혼잡(${res.status}): ${msg}`);
+              if (attempt === 0) {
+                await sleepMs(2500);
+                continue;
+              }
+              break; // automatically try next fallback Flash model!
+            }
 
             if (isModelIssue) {
               lastErr = new Error(msg);
@@ -3588,8 +3631,8 @@
               if (suggested && !tryModels.includes(suggested)) tryModels.splice(mIdx + 1, 0, suggested);
               break;
             }
+
             if (res.status === 400 && responseSchema && /schema|response_schema/i.test(msg)) {
-              // Retry once without responseSchema if an older model rejects schema syntax
               const fallbackRes = await fetch(url, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
@@ -3613,11 +3656,16 @@
           const data = await res.json();
           const textPart = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
           if (!textPart) {
+            hadTransient = true;
             lastErr = new Error('Gemini가 빈 응답을 반환했습니다.');
+            if (attempt === 0) {
+              await sleepMs(1500);
+              continue;
+            }
             break;
           }
-          // Only overwrite saved preferred model when a model is deprecated/404, not on transient 429
-          if (!rateLimited && mIdx > 0 && lastErr && /not found|available|deprecated/i.test(lastErr.message || '')) {
+          // Only overwrite saved preferred model when a model is deprecated/404, not on transient 429/503
+          if (!hadTransient && mIdx > 0 && lastErr && /not found|available|deprecated/i.test(lastErr.message || '')) {
             cfg.model = modelName;
             saveGeminiConfig(cfg);
             renderGeminiUI();
@@ -4642,8 +4690,14 @@
       }
     }
 
+    let imgqOcrBusy = false;
+
     async function processQuestionImageItems(items) {
       if (!items || !items.length) return;
+      if (imgqOcrBusy) {
+        showToast('이미 OCR 작업이 진행 중입니다. 완료된 뒤 다시 시도해 주세요.', 'info');
+        return;
+      }
 
       const engine = document.getElementById('imgqOcrEngine').value;
       const autoCrop = document.getElementById('optImgAutoCrop').checked;
@@ -4664,6 +4718,9 @@
         }
       }
 
+      imgqOcrBusy = true;
+      renderImgqPreview();
+
       const pWrap = document.getElementById('imgqProgressWrap');
       const pBar = document.getElementById('imgqProgressBar');
       const pText = document.getElementById('imgqProgressText');
@@ -4674,6 +4731,14 @@
 
       let addedCount = 0;
       let failedCount = 0;
+
+      const upsertPreviewCard = (cardObj, replaceIndex) => {
+        if (typeof replaceIndex === 'number' && replaceIndex >= 0 && replaceIndex < imgqPreviewCards.length) {
+          imgqPreviewCards[replaceIndex] = cardObj;
+        } else {
+          imgqPreviewCards.push(cardObj);
+        }
+      };
 
       try {
         let tessWorker = null;
@@ -4703,10 +4768,17 @@
         for (let i = 0; i < items.length; i++) {
           const item = items[i];
           const fname = item.name || `문항 ${i + 1}`;
+          const replaceIndex = typeof item.replaceIndex === 'number' ? item.replaceIndex : null;
+          const retryPayload = { name: fname, imgEl: item.imgEl, cropBox: item.cropBox || null };
           const basePct = Math.round((i / items.length) * 100);
           pText.textContent = `[${fname}] (${i + 1} / ${items.length}) 임상 사진 영역 분석 중...`;
           pBar.style.width = `${Math.max(8, basePct)}%`;
           pPct.textContent = `${Math.max(8, basePct)}%`;
+
+          let fullPageDataUrl = null;
+          let photoBoxes = [];
+          let bg = [255, 255, 255];
+          const extractedImages = [];
 
           try {
             const imgEl = item.imgEl;
@@ -4740,13 +4812,9 @@
             wctx.imageSmoothingQuality = 'high';
             wctx.drawImage(imgEl, sx, sy, sw, sh, 0, 0, cw, ch);
 
-            const fullPageDataUrl = await compressImageDataUrl(workCanvas.toDataURL('image/jpeg', 0.90), 1400, 0.88);
+            fullPageDataUrl = await compressImageDataUrl(workCanvas.toDataURL('image/jpeg', 0.90), 1400, 0.88);
 
             // Step 1: Detect embedded clinical photo boxes locally
-            let photoBoxes = [];
-            let bg = [255, 255, 255];
-            const extractedImages = [];
-
             if (autoCrop || detectColor) {
               const det = detectPhotoRegionsFromCanvas(workCanvas);
               bg = det.bg;
@@ -4773,7 +4841,7 @@
               pBar.style.width = `${Math.max(12, midPct)}%`;
               pPct.textContent = `${Math.max(12, midPct)}%`;
 
-              const { parsed: g } = await callGeminiVisionOcr(fullPageDataUrl, geminiCfg, {
+              const { parsed: g, usedModel } = await callGeminiVisionOcr(fullPageDataUrl, geminiCfg, {
                 detectColor
               });
 
@@ -4835,7 +4903,7 @@
                 answer = `${answerChoiceIndex + 1}번: ${choices[answerChoiceIndex]}`;
               }
 
-              ocrBadgeText = '✨ Gemini OCR';
+              ocrBadgeText = usedModel ? `✨ ${usedModel.replace(/^gemini-/, '')}` : '✨ Gemini OCR';
 
               // Gentle pacing for batch uploads
               if (i < items.length - 1) {
@@ -4893,8 +4961,11 @@
               extractedImages.push(fullPageDataUrl);
             }
 
-            imgqPreviewCards.push({
+            upsertPreviewCard({
               _include: true,
+              _ocrFailed: false,
+              _ocrError: '',
+              _retryItem: retryPayload,
               _filename: fname,
               _ocrBadge: ocrBadgeText,
               _autoCropped: photoBoxes.length > 0,
@@ -4908,40 +4979,115 @@
               images: extractedImages,
               pageImage: fullPageDataUrl,
               sourcePage: null
-            });
+            }, replaceIndex);
+
             addedCount++;
-            // Live-update preview as each item finishes so progress is never lost
             renderImgqPreview();
           } catch (itemErr) {
             console.error(`Item [${fname}] failed:`, itemErr);
             failedCount++;
-            showToast(`[${fname}] 인식 실패: ${itemErr.message}`, 'error');
-            // Stop immediately on hard API key auth failure
-            if (/API 키 오류|인증 실패/i.test(itemErr.message || '')) break;
+
+            // Keep failed card in preview with its exact cropped image & retry metadata so nothing is ever lost!
+            upsertPreviewCard({
+              _include: false,
+              _ocrFailed: true,
+              _ocrError: itemErr.message || '인식에 실패했습니다.',
+              _retryItem: retryPayload,
+              _filename: fname,
+              _ocrBadge: '',
+              _autoCropped: photoBoxes.length > 0,
+              _colorDetected: false,
+              deck: deckName,
+              stem: '',
+              choices: [],
+              answer: '',
+              answerChoiceIndex: -1,
+              explanation: '',
+              images: extractedImages,
+              pageImage: fullPageDataUrl,
+              sourcePage: null
+            }, replaceIndex);
+            renderImgqPreview();
+
+            // Stop immediately on hard API key auth failure, keeping remaining items as pending failed items too
+            if (/API 키 오류|인증 실패/i.test(itemErr.message || '')) {
+              showToast(`API 키 인증 오류로 중단되었습니다: ${itemErr.message}`, 'error');
+              break;
+            }
           }
         }
 
         pBar.style.width = '100%';
         pPct.textContent = '100%';
-        renderImgqPreview();
         if (addedCount > 0 && failedCount === 0) {
           showToast(`총 ${addedCount}개 문항이 자동 분류되었습니다.`, 'success');
-        } else if (addedCount > 0 && failedCount > 0) {
-          showToast(`${addedCount}개 성공, ${failedCount}개 실패했습니다.`, 'info');
+        } else if (failedCount > 0) {
+          showToast(`${addedCount}개 성공, ${failedCount}개 실패 (아래 노란 버튼으로 실패 문항만 다시 실행할 수 있습니다)`, 'info');
         }
       } catch (err) {
         console.error(err);
         showToast('이미지 분석 오류: ' + err.message, 'error');
       } finally {
+        imgqOcrBusy = false;
         ocrProgressCallback = null;
+        renderImgqPreview();
         setTimeout(() => { pWrap.style.display = 'none'; }, 500);
       }
+    }
+
+    async function retryFailedImgqCards(singleIdx = null) {
+      if (imgqOcrBusy) return;
+      const targets = [];
+
+      if (typeof singleIdx === 'number') {
+        const c = imgqPreviewCards[singleIdx];
+        if (!c || !c._retryItem) {
+          showToast('다시 실행할 원본 영역 정보가 없습니다.', 'error');
+          return;
+        }
+        targets.push({ ...c._retryItem, replaceIndex: singleIdx });
+      } else {
+        imgqPreviewCards.forEach((c, idx) => {
+          if (c._ocrFailed && c._retryItem) {
+            targets.push({ ...c._retryItem, replaceIndex: idx });
+          }
+        });
+      }
+
+      if (!targets.length) {
+        showToast('다시 실행할 실패 문항이 없습니다.', 'info');
+        return;
+      }
+
+      await processQuestionImageItems(targets);
     }
 
     function renderImgqPreview() {
       const area = document.getElementById('imgqPreviewArea');
       const list = document.getElementById('imgqPreviewList');
-      document.getElementById('imgqPreviewCount').textContent = imgqPreviewCards.filter(c => c._include).length;
+      const retryBtn = document.getElementById('btnRetryFailedImgq');
+      const saveBtn = document.getElementById('btnSaveImgqParsed');
+
+      const readyCount = imgqPreviewCards.filter(c => c._include && !c._ocrFailed).length;
+      const failedCount = imgqPreviewCards.filter(c => c._ocrFailed && c._retryItem).length;
+
+      document.getElementById('imgqPreviewCount').textContent = readyCount;
+
+      if (retryBtn) {
+        if (failedCount > 0) {
+          retryBtn.style.display = 'inline-flex';
+          retryBtn.disabled = imgqOcrBusy;
+          retryBtn.textContent = imgqOcrBusy
+            ? '⏳ 재시도 중...'
+            : `🔄 실패한 ${failedCount}개 다시 OCR`;
+        } else {
+          retryBtn.style.display = 'none';
+        }
+      }
+      if (saveBtn) {
+        saveBtn.disabled = imgqOcrBusy || readyCount === 0;
+        saveBtn.textContent = readyCount > 0 ? `선택한 ${readyCount}개 카드 덱에 저장` : '선택한 카드 덱에 저장';
+      }
 
       if (!imgqPreviewCards.length) {
         area.style.display = 'none';
@@ -4951,10 +5097,11 @@
 
       list.innerHTML = imgqPreviewCards
         .map((c, idx) => {
-          const thumb = c.images[0] || c.pageImage;
-          const imgLabel = c._autoCropped
-            ? `자동 추출 ${c.images.length}장`
-            : (c.images.length ? `사진 ${c.images.length}장` : '원본 이미지');
+          const isFailed = Boolean(c._ocrFailed);
+          const thumb = isFailed ? (c.pageImage || c.images[0]) : (c.images[0] || c.pageImage);
+          const imgLabel = isFailed
+            ? '재시도 대기 영역'
+            : (c._autoCropped ? `자동 추출 ${c.images.length}장` : (c.images.length ? `사진 ${c.images.length}장` : '원본 이미지'));
 
           const chips = (c.choices || [])
             .map((ch, ci) => {
@@ -4964,7 +5111,7 @@
             .join('');
 
           return `
-            <div class="item-row" style="opacity: ${c._include ? 1 : 0.45};">
+            <div class="item-row ${isFailed ? 'ocr-failed' : ''}" style="opacity: ${isFailed ? 1 : (c._include ? 1 : 0.45)};">
               <div>
                 <div class="item-thumb-box" ${thumb ? `data-imgq-zoom="${idx}"` : ''} style="cursor: ${thumb ? 'zoom-in' : 'default'};">
                   ${thumb ? `<img src="${thumb}" alt="미리보기" />` : `<span style="font-size:0.8rem;color:var(--text-muted);">이미지 없음</span>`}
@@ -4980,32 +5127,45 @@
                 <div class="row-between mb-1">
                   <div class="row">
                     <label class="checkbox-label">
-                      <input type="checkbox" data-imgq-toggle="${idx}" ${c._include ? 'checked' : ''} />
+                      <input type="checkbox" data-imgq-toggle="${idx}" ${c._include ? 'checked' : ''} ${isFailed ? 'disabled' : ''} />
                       <strong>${escapeHtml(c._filename || '이미지')}</strong>
                     </label>
-                    <span class="pill ${c._autoCropped ? 'pill-blue' : 'pill-amber'}">${c._autoCropped ? '임상 사진 자동 추출' : '텍스트 문항'}</span>
-                    ${c._ocrBadge ? `<span class="pill pill-green">${escapeHtml(c._ocrBadge)}</span>` : ''}
-                    ${c._colorDetected ? `<span class="pill pill-green">🔵 파란 정답(${c.answerChoiceIndex + 1}번) 감지</span>` : ''}
+                    ${isFailed
+                      ? `<span class="pill pill-red">❌ OCR 실패 (보관됨)</span>`
+                      : `<span class="pill ${c._autoCropped ? 'pill-blue' : 'pill-amber'}">${c._autoCropped ? '임상 사진 자동 추출' : '텍스트 문항'}</span>`
+                    }
+                    ${!isFailed && c._ocrBadge ? `<span class="pill pill-green">${escapeHtml(c._ocrBadge)}</span>` : ''}
+                    ${!isFailed && c._colorDetected ? `<span class="pill pill-green">🔵 파란 정답(${c.answerChoiceIndex + 1}번) 감지</span>` : ''}
                   </div>
-                  <button type="button" class="btn btn-ghost btn-sm" data-imgq-del="${idx}">제거</button>
+                  <div class="row" style="gap: 4px;">
+                    ${c._retryItem ? `<button type="button" class="btn ${isFailed ? 'btn-warning' : 'btn-ghost'} btn-sm" data-imgq-retry="${idx}" ${imgqOcrBusy ? 'disabled' : ''}>${isFailed ? '🔄 이 문항 다시 OCR' : '🔄 재인식'}</button>` : ''}
+                    <button type="button" class="btn btn-ghost btn-sm" data-imgq-del="${idx}" ${imgqOcrBusy ? 'disabled' : ''}>제거</button>
+                  </div>
                 </div>
 
-                <textarea class="textarea mb-1" style="min-height: 66px; padding: 8px 11px; font-size: 0.86rem;"
-                  data-imgq-stem="${idx}"
-                  placeholder="인식된 발문">${escapeHtml(c.stem)}</textarea>
+                ${isFailed ? `
+                  <div class="ocr-error-banner">
+                    <strong>실패 사유:</strong> ${escapeHtml(c._ocrError || '일시적 오류')}<br/>
+                    <span style="color: var(--text-muted); font-size: 0.78rem;">네모 영역은 그대로 보관되어 있습니다. 잠시 후 <strong>🔄 이 문항 다시 OCR</strong> 또는 상단의 <strong>🔄 실패한 문항 다시 OCR</strong> 버튼을 눌러주세요.</span>
+                  </div>
+                ` : `
+                  <textarea class="textarea mb-1" style="min-height: 66px; padding: 8px 11px; font-size: 0.86rem;"
+                    data-imgq-stem="${idx}"
+                    placeholder="인식된 발문">${escapeHtml(c.stem)}</textarea>
 
-                <div class="row mb-1" style="gap: 8px;">
-                  <input type="text" class="input" style="flex: 1; padding: 7px 11px; font-size: 0.88rem; font-weight: 700;"
-                    data-imgq-answer="${idx}"
-                    value="${escapeHtml(c.answer)}"
-                    placeholder="병명 / 정답 입력 (또는 아래 선지 클릭)" />
-                </div>
+                  <div class="row mb-1" style="gap: 8px;">
+                    <input type="text" class="input" style="flex: 1; padding: 7px 11px; font-size: 0.88rem; font-weight: 700;"
+                      data-imgq-answer="${idx}"
+                      value="${escapeHtml(c.answer)}"
+                      placeholder="병명 / 정답 입력 (또는 아래 선지 클릭)" />
+                  </div>
 
-                ${chips ? `<div class="chip-wrap mb-1">${chips}</div>` : ''}
+                  ${chips ? `<div class="chip-wrap mb-1">${chips}</div>` : ''}
 
-                <textarea class="textarea" style="min-height: 54px; padding: 7px 11px; font-size: 0.83rem; color: var(--text-muted);"
-                  data-imgq-explain="${idx}"
-                  placeholder="해설 / 감별 포인트 (선택)">${escapeHtml(c.explanation || '')}</textarea>
+                  <textarea class="textarea" style="min-height: 54px; padding: 7px 11px; font-size: 0.83rem; color: var(--text-muted);"
+                    data-imgq-explain="${idx}"
+                    placeholder="해설 / 감별 포인트 (선택)">${escapeHtml(c.explanation || '')}</textarea>
+                `}
               </div>
             </div>
           `;
@@ -6516,6 +6676,12 @@
           if (imgqPreviewCards[pi]?.pageImage) openLightbox(imgqPreviewCards[pi].pageImage);
           return;
         }
+        const retryOneBtn = e.target.closest('[data-imgq-retry]');
+        if (retryOneBtn) {
+          const pi = parseInt(retryOneBtn.dataset.imgqRetry, 10);
+          retryFailedImgqCards(pi);
+          return;
+        }
         const delBtn = e.target.closest('[data-imgq-del]');
         if (delBtn) {
           const pi = parseInt(delBtn.dataset.imgqDel, 10);
@@ -6545,27 +6711,40 @@
         }
       });
 
+      document.getElementById('btnRetryFailedImgq').addEventListener('click', () => {
+        retryFailedImgqCards(null);
+      });
+
       document.getElementById('btnCancelImgqPreview').addEventListener('click', () => {
+        if (imgqOcrBusy) return;
         imgqPreviewCards = [];
         renderImgqPreview();
       });
 
       document.getElementById('btnSaveImgqParsed').addEventListener('click', async () => {
+        if (imgqOcrBusy) return;
         const deckInput = document.getElementById('imgqDeckName').value.trim();
-        const toSave = imgqPreviewCards
-          .filter(c => c._include)
-          .map(c => createEmptyCard({ ...c, deck: deckInput || c.deck || '사진 문제 덱' }));
+        const readyItems = imgqPreviewCards.filter(c => c._include && !c._ocrFailed);
+        const remainingFailed = imgqPreviewCards.filter(c => c._ocrFailed);
+        const toSave = readyItems.map(c => createEmptyCard({ ...c, deck: deckInput || c.deck || '사진 문제 덱' }));
+
         if (!toSave.length) {
-          showToast('저장할 카드를 1개 이상 선택해 주세요.', 'error');
+          showToast('저장할 성공 카드가 없습니다. 먼저 실패한 문항을 다시 OCR 해 주세요.', 'error');
           return;
         }
         allCards = [...toSave, ...allCards];
         await dbPutManyCards(toSave);
-        imgqPreviewCards = [];
+        // Keep any failed cards in preview so the user can retry them later without losing their crop boxes!
+        imgqPreviewCards = remainingFailed;
         renderImgqPreview();
         refreshAllUI();
-        showToast(`${toSave.length}장의 사진 문제 카드가 저장되었습니다.`, 'success');
-        switchView('study');
+
+        if (remainingFailed.length > 0) {
+          showToast(`${toSave.length}장 저장 완료! 남은 실패 문항 ${remainingFailed.length}개는 여기에 보관되었습니다.`, 'success');
+        } else {
+          showToast(`${toSave.length}장의 사진 문제 카드가 저장되었습니다.`, 'success');
+          switchView('study');
+        }
       });
 
       // PDF Dropzone
