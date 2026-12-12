@@ -718,6 +718,40 @@
       text-align: center;
       position: relative;
     }
+    .mc-loading-overlay {
+      position: sticky;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 40;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      padding: 11px 16px;
+      margin-bottom: 8px;
+      border-radius: 10px;
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid rgba(56, 189, 248, 0.55);
+      color: #f8fafc;
+      font-size: 0.88rem;
+      font-weight: 700;
+      backdrop-filter: blur(8px);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+    }
+    .mc-loading-overlay.active { display: flex; }
+    .mc-spinner {
+      width: 16px;
+      height: 16px;
+      border: 2.5px solid rgba(56, 189, 248, 0.3);
+      border-top-color: #38bdf8;
+      border-radius: 50%;
+      animation: mcSpin 0.8s linear infinite;
+      flex-shrink: 0;
+    }
+    @keyframes mcSpin {
+      to { transform: rotate(360deg); }
+    }
     .mc-stage {
       position: relative;
       display: inline-block;
@@ -730,6 +764,11 @@
     .mc-stage.pan-mode {
       cursor: grab;
       touch-action: pan-x pan-y pinch-zoom;
+    }
+    .mc-stage.pan-mode .mc-box,
+    .mc-stage.pan-mode .mc-handle,
+    .mc-stage.pan-mode .mc-box-del {
+      pointer-events: none;
     }
     .mc-stage img {
       display: block;
@@ -745,10 +784,23 @@
     .mc-box {
       position: absolute;
       border: 2px solid #38bdf8;
-      background: rgba(56, 189, 248, 0.16);
+      background: rgba(56, 189, 248, 0.13);
       border-radius: 4px;
-      pointer-events: none;
+      pointer-events: auto;
+      cursor: move;
       box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.45);
+      z-index: 5;
+      transition: background 0.1s ease, border-color 0.1s ease;
+    }
+    .mc-box:hover {
+      background: rgba(56, 189, 248, 0.2);
+      z-index: 8;
+    }
+    .mc-box.selected {
+      border-color: #10b981;
+      background: rgba(16, 185, 129, 0.16);
+      box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.35), 0 4px 14px rgba(0, 0, 0, 0.35);
+      z-index: 12;
     }
     .mc-box-label {
       position: absolute;
@@ -756,18 +808,22 @@
       left: -1px;
       background: #0284c7;
       color: #fff;
-      font-size: 0.74rem;
+      font-size: 0.72rem;
       font-weight: 800;
       line-height: 1;
       padding: 4px 7px;
       border-bottom-right-radius: 6px;
       pointer-events: none;
+      white-space: nowrap;
       box-shadow: 0 2px 6px rgba(0, 0, 0, 0.4);
+    }
+    .mc-box.selected .mc-box-label {
+      background: #059669;
     }
     .mc-box-del {
       position: absolute;
-      top: -9px;
-      right: -9px;
+      top: -10px;
+      right: -10px;
       width: 22px;
       height: 22px;
       border-radius: 50%;
@@ -781,9 +837,44 @@
       pointer-events: auto;
       display: grid;
       place-items: center;
+      z-index: 20;
       box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
     }
-    .mc-box-del:hover { transform: scale(1.1); background: #dc2626; }
+    .mc-box-del:hover { transform: scale(1.12); background: #dc2626; }
+    .mc-handle {
+      position: absolute;
+      width: 11px;
+      height: 11px;
+      background: #fff;
+      border: 2px solid #0284c7;
+      border-radius: 50%;
+      pointer-events: auto;
+      z-index: 16;
+      box-shadow: 0 1px 4px rgba(0, 0, 0, 0.55);
+      opacity: 0.85;
+    }
+    .mc-box.selected .mc-handle {
+      width: 13px;
+      height: 13px;
+      border-color: #059669;
+      opacity: 1;
+    }
+    /* Generous invisible touch hit area for tablet/S-Pen resizing */
+    .mc-handle::after {
+      content: '';
+      position: absolute;
+      inset: -9px;
+    }
+    .mc-h-nw { top: -6px; left: -6px; cursor: nwse-resize; }
+    .mc-h-ne { top: -6px; right: 14px; cursor: nesw-resize; }
+    .mc-h-sw { bottom: -6px; left: -6px; cursor: nesw-resize; }
+    .mc-h-se { bottom: -6px; right: -6px; cursor: nwse-resize; }
+    .mc-h-n { top: -5px; left: 50%; transform: translateX(-50%); width: 22px; height: 8px; border-radius: 4px; cursor: ns-resize; }
+    .mc-h-s { bottom: -5px; left: 50%; transform: translateX(-50%); width: 22px; height: 8px; border-radius: 4px; cursor: ns-resize; }
+    .mc-h-w { left: -5px; top: 50%; transform: translateY(-50%); width: 8px; height: 22px; border-radius: 4px; cursor: ew-resize; }
+    .mc-h-e { right: -5px; top: 50%; transform: translateY(-50%); width: 8px; height: 22px; border-radius: 4px; cursor: ew-resize; }
+    .mc-box.selected .mc-h-n, .mc-box.selected .mc-h-s { width: 26px; height: 9px; }
+    .mc-box.selected .mc-h-w, .mc-box.selected .mc-h-e { width: 9px; height: 26px; }
     .mc-active-rect {
       position: absolute;
       border: 2px dashed #10b981;
@@ -791,6 +882,7 @@
       pointer-events: none;
       display: none;
       border-radius: 4px;
+      z-index: 25;
     }
     .mode-seg {
       display: inline-flex;
@@ -1155,10 +1247,10 @@
 
           <div class="row-between mb-1">
             <div class="mode-seg" id="imgqUploadModeSeg">
-              <button type="button" class="mode-seg-btn active" data-imgq-mode="multicrop">✂️ 큰 사진에서 여러 문항 네모 지정 (일괄 OCR)</button>
+              <button type="button" class="mode-seg-btn active" data-imgq-mode="multicrop">✨ AI 문항 자동 분할 + 수정 (일괄 OCR)</button>
               <button type="button" class="mode-seg-btn" data-imgq-mode="single">⚡ 1장 = 1문항 바로 OCR</button>
             </div>
-            <span style="font-size: 0.78rem; color: var(--text-muted);" id="imgqModeHint">사진 있는 문항·없는 문항 모두 네모로 연속 지정해 한 번에 추출합니다.</span>
+            <span style="font-size: 0.78rem; color: var(--text-muted);" id="imgqModeHint">AI가 각 문항 네모를 먼저 그려주며, 크기·위치만 다듬어 한 번에 OCR합니다.</span>
           </div>
 
           <div class="dropzone" id="imgqDropzone">
@@ -1542,7 +1634,7 @@
     <div class="modal-box mc-modal-box">
       <div class="row-between mb-1" style="flex-shrink: 0;">
         <div class="row" style="gap: 8px;">
-          <h3 style="font-size: 1.04rem;">✂️ 여러 문항 네모 지정</h3>
+          <h3 style="font-size: 1.04rem;">✨ AI 문항 네모 자동 분할 &amp; 수정</h3>
           <div class="row" id="mcPageNav" style="gap: 6px;">
             <button type="button" class="btn btn-sm" id="mcPrevPage">◀ 이전</button>
             <span class="pill pill-blue" id="mcPageLabel">1 / 1</span>
@@ -1560,14 +1652,20 @@
 
       <div class="row-between mb-1" style="flex-shrink: 0; gap: 8px;">
         <div class="row" style="gap: 6px;">
-          <button type="button" class="btn btn-sm" id="mcAddFullBtn">📄 이 사진 전체를 1문항으로 추가</button>
-          <button type="button" class="btn btn-sm" id="mcUndoBtn">↩️ 마지막 취소</button>
-          <button type="button" class="btn btn-ghost btn-sm" id="mcClearPageBtn">🗑️ 이 사진 비우기</button>
+          <button type="button" class="btn btn-primary btn-sm" id="mcAiDetectBtn">✨ AI 문항 자동 탐지</button>
+          <button type="button" class="btn btn-sm" id="mcSortBtn" title="왼쪽 단부터 위에서 아래 순서로 번호 재정렬">🔢 순서 정렬</button>
+          <button type="button" class="btn btn-sm" id="mcAddFullBtn">📄 전체 1문항</button>
+          <button type="button" class="btn btn-sm" id="mcUndoBtn">↩️ 되돌리기</button>
+          <button type="button" class="btn btn-ghost btn-sm" id="mcClearPageBtn">🗑️ 비우기</button>
         </div>
         <span class="pill pill-green" id="mcBoxCountPill">총 0개 문항 지정됨</span>
       </div>
 
       <div class="mc-viewport" id="mcViewport">
+        <div class="mc-loading-overlay" id="mcLoadingOverlay">
+          <div class="mc-spinner"></div>
+          <span id="mcLoadingText">✨ AI가 각 문항의 네모 영역을 자동으로 찾는 중입니다...</span>
+        </div>
         <div class="mc-stage" id="mcStage">
           <img id="mcImg" alt="문항 지정 원본 이미지" />
           <div class="mc-overlay" id="mcOverlay"></div>
@@ -1577,11 +1675,11 @@
 
       <div class="row-between mt-2" style="flex-shrink: 0;">
         <span style="font-size: 0.8rem; color: var(--text-muted);" id="mcFooterHint">
-          문항마다 드래그해 네모를 연속으로 그리세요 (사진 유무 무관 · 박스 우측 상단 ×로 개별 삭제 · Ctrl+Z 취소)
+          네모 안쪽 드래그: 이동 · 모서리/변 핸들 드래그: 크기 조절 · 빈 공간 드래그: 새 문항 추가 · × 또는 Delete: 삭제
         </span>
         <div class="row">
           <button type="button" class="btn btn-ghost btn-sm" id="mcCancelBtn">취소</button>
-          <button type="button" class="btn btn-primary" id="mcRunOcrBtn" disabled>✨ 선택한 0개 문항 일괄 OCR 실행</button>
+          <button type="button" class="btn btn-success" id="mcRunOcrBtn" disabled>✨ 선택한 0개 문항 일괄 OCR 실행</button>
         </div>
       </div>
     </div>
@@ -3470,13 +3568,15 @@
       throw lastErr || new Error('Gemini API 호출에 실패했습니다.');
     }
 
-    /* ---- Multi-Crop Studio State & Logic ---- */
+    /* ---- Multi-Crop Studio State & AI Auto-Detect + Interactive Edit ---- */
     let imgqUploadMode = localStorage.getItem('medsnap_imgq_upload_mode') || 'multicrop';
-    let mcPages = []; // [{ name, imgEl, naturalW, naturalH, boxes: [{ x0, y0, x1, y1 }] }] (normalized 0..1)
+    let mcPages = []; // [{ name, imgEl, naturalW, naturalH, boxes: [{ x0, y0, x1, y1, qnum }], history: [], aiDetected: false }]
     let mcCurrentPage = 0;
     let mcZoomMode = 'fit'; // 'fit' | 1.35 | 1.8
     let mcPanMode = false;
-    let mcDrag = { active: false, startX: 0, startY: 0, x: 0, y: 0, w: 0, h: 0 };
+    let mcSelectedBox = -1;
+    let mcAiBusy = false;
+    let mcAction = null; // { type: 'draw'|'move'|'resize', idx, handle, startX, startY, origBox, snapshot, moved, x, y, w, h }
 
     function setImgqUploadMode(mode) {
       imgqUploadMode = mode === 'single' ? 'single' : 'multicrop';
@@ -3489,12 +3589,274 @@
       const hintEl = document.getElementById('imgqModeHint');
       if (imgqUploadMode === 'multicrop') {
         titleEl.textContent = '여러 문항이 들어 있는 큰 사진 파일을 드래그하거나 선택하세요';
-        descEl.textContent = 'JPG, PNG, WEBP 여러 장 동시 업로드 가능 · 올리면 문항별 네모 지정 창이 바로 열립니다 (Ctrl+V 지원)';
-        hintEl.textContent = '사진 있는 문항·없는 문항 모두 네모로 연속 지정해 한 번에 추출합니다.';
+        descEl.textContent = 'JPG, PNG, WEBP 여러 장 동시 업로드 가능 · 올리면 AI가 문항별 네모를 먼저 자동 탐지합니다 (Ctrl+V 지원)';
+        hintEl.textContent = 'AI가 각 문항 네모를 먼저 그려주며, 크기·위치만 다듬어 한 번에 OCR합니다.';
       } else {
         titleEl.textContent = '문제 사진 파일을 여기로 드래그하거나 클릭해서 선택하세요';
         descEl.textContent = '1장 = 1문항 캡처를 여러 장 올리면 바로 임상 사진 분리 + OCR을 실행합니다 (Ctrl+V 지원)';
         hintEl.textContent = '이미 1문항씩 잘라 둔 캡처를 올릴 때 가장 빠릅니다.';
+      }
+    }
+
+    function cloneMcBoxes(boxes) {
+      return (boxes || []).map(b => ({ x0: b.x0, y0: b.y0, x1: b.x1, y1: b.y1, qnum: b.qnum || '' }));
+    }
+
+    function pushMcHistory(pg, customSnapshot) {
+      if (!pg) return;
+      pg.history = pg.history || [];
+      pg.history.push(customSnapshot || cloneMcBoxes(pg.boxes));
+      if (pg.history.length > 30) pg.history.shift();
+    }
+
+    function undoMcAction() {
+      const pg = mcPages[mcCurrentPage];
+      if (!pg || !pg.history || !pg.history.length) return false;
+      pg.boxes = pg.history.pop();
+      if (mcSelectedBox >= pg.boxes.length) mcSelectedBox = -1;
+      renderMcPage();
+      return true;
+    }
+
+    function sortMcBoxesReadingOrder(boxes) {
+      if (!boxes || boxes.length <= 1) return boxes || [];
+      // Cluster boxes into vertical columns based on horizontal overlap / center proximity
+      const indexed = boxes.map(b => ({
+        box: b,
+        cx: (b.x0 + b.x1) / 2,
+        w: Math.max(0.01, b.x1 - b.x0)
+      }));
+      indexed.sort((a, b) => a.box.x0 - b.box.x0);
+
+      const cols = [];
+      for (const item of indexed) {
+        let bestCol = null;
+        let bestOverlap = 0;
+        for (const col of cols) {
+          const ov = Math.min(item.box.x1, col.x1) - Math.max(item.box.x0, col.x0);
+          const minW = Math.min(item.w, col.x1 - col.x0);
+          const ovRatio = ov / Math.max(0.01, minW);
+          if (ovRatio >= 0.35 && ovRatio > bestOverlap) {
+            bestOverlap = ovRatio;
+            bestCol = col;
+          }
+        }
+        if (bestCol) {
+          bestCol.items.push(item.box);
+          bestCol.x0 = Math.min(bestCol.x0, item.box.x0);
+          bestCol.x1 = Math.max(bestCol.x1, item.box.x1);
+        } else {
+          cols.push({ x0: item.box.x0, x1: item.box.x1, items: [item.box] });
+        }
+      }
+
+      cols.sort((a, b) => a.x0 - b.x0);
+      const out = [];
+      for (const col of cols) {
+        col.items.sort((a, b) => a.y0 - b.y0);
+        out.push(...col.items);
+      }
+      return out;
+    }
+
+    function computeBoxIoU(a, b) {
+      const ix0 = Math.max(a.x0, b.x0);
+      const iy0 = Math.max(a.y0, b.y0);
+      const ix1 = Math.min(a.x1, b.x1);
+      const iy1 = Math.min(a.y1, b.y1);
+      const iw = Math.max(0, ix1 - ix0);
+      const ih = Math.max(0, iy1 - iy0);
+      const inter = iw * ih;
+      if (inter <= 0) return 0;
+      const areaA = Math.max(0.0001, (a.x1 - a.x0) * (a.y1 - a.y0));
+      const areaB = Math.max(0.0001, (b.x1 - b.x0) * (b.y1 - b.y0));
+      return inter / (areaA + areaB - inter);
+    }
+
+    async function callGeminiDetectQuestionBoxes(imgEl, cfg) {
+      // Prepare clean JPEG capped at 1600px max side
+      const natW = imgEl.naturalWidth || imgEl.width;
+      const natH = imgEl.naturalHeight || imgEl.height;
+      const maxSide = 1600;
+      let cw = natW, ch = natH;
+      if (cw > maxSide || ch > maxSide) {
+        if (cw >= ch) { ch = Math.round((ch * maxSide) / cw); cw = maxSide; }
+        else { cw = Math.round((cw * maxSide) / ch); ch = maxSide; }
+      }
+      const c = document.createElement('canvas');
+      c.width = cw;
+      c.height = ch;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, cw, ch);
+      ctx.drawImage(imgEl, 0, 0, cw, ch);
+      const dataUrl = c.toDataURL('image/jpeg', 0.86);
+      const base64Data = dataUrl.split(',')[1];
+
+      const prompt = [
+        '당신은 대한민국 의과대학 객관식 시험지·기출문제 이미지에서 개별 문항의 영역을 정확히 찾아내는 레이아웃 분석기입니다.',
+        '이 이미지에 들어 있는 모든 개별 문항(사진이 있는 문항과 사진이 없는 텍스트 전용 문항 모두 포함)의 바운딩 박스를 찾아 아래 JSON 형식만 출력하세요(마크다운 설명 금지).',
+        '{',
+        '  "questions": [',
+        '    { "qnum": "23", "box_2d": [ymin, xmin, ymax, xmax] }',
+        '  ]',
+        '}',
+        '규칙:',
+        '1. box_2d는 이미지 전체 크기 대비 0-1000 정규화 정수 좌표 [ymin, xmin, ymax, xmax]입니다.',
+        '2. 각 문항의 box_2d는 반드시 해당 문항의 문제 번호, 발문 전체, 그 문항에 속한 임상 사진/도표 전체, 그리고 1번-5번(또는 ①-⑤) 선지 전체를 빠짐없이 포함해야 합니다.',
+        '3. 한 문항 안의 텍스트와 임상 사진을 별도 박스로 쪼개지 말고, 반드시 하나의 문항 박스로 묶으세요.',
+        '4. 1단, 2단, 3단 배치 모두 지원합니다. 왼쪽 단 위에서 아래로, 다음 가운데 단 위에서 아래로, 다음 오른쪽 단 위에서 아래 순서로 나열하세요.',
+        '5. "25년" 같은 큰 장식 문구, "출제자: ..." 표시, 페이지 번호, 빈 여백은 문항으로 포함하지 마세요.',
+        '6. 사진이 없는 텍스트 문항도 절대로 빠뜨리지 말고 모든 문항을 포함하세요. qnum에는 문항 번호 숫자만(없으면 빈 문자열 "") 적으세요.'
+      ].join('\n');
+
+      const tryModels = [(cfg.model || DEFAULT_GEMINI_MODEL).replace(/^models\//, '')];
+      if (!tryModels.includes(DEFAULT_GEMINI_MODEL)) tryModels.push(DEFAULT_GEMINI_MODEL);
+
+      let lastErr = null;
+      for (let mIdx = 0; mIdx < tryModels.length; mIdx++) {
+        const modelName = tryModels[mIdx];
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
+        const body = JSON.stringify({
+          contents: [{
+            parts: [
+              { text: prompt },
+              { inline_data: { mime_type: 'image/jpeg', data: base64Data } }
+            ]
+          }],
+          generationConfig: {
+            temperature: 0.1,
+            responseMimeType: 'application/json'
+          }
+        });
+
+        for (let attempt = 0; attempt < 3; attempt++) {
+          const res = await fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body
+          });
+
+          if (res.status === 429 && attempt < 2) {
+            await sleepMs(attempt === 0 ? 4500 : 9000);
+            continue;
+          }
+
+          if (!res.ok) {
+            const errData = await res.json().catch(() => ({}));
+            const msg = errData?.error?.message || `HTTP ${res.status}`;
+            const isModelIssue =
+              res.status === 404 ||
+              /no longer available|not found|deprecated|update your code/i.test(msg);
+
+            if (isModelIssue) {
+              lastErr = new Error(msg);
+              const suggested = parseSuggestedModelFromError(msg);
+              if (suggested && !tryModels.includes(suggested)) tryModels.push(suggested);
+              break;
+            }
+            if (res.status === 400 || res.status === 403) {
+              throw new Error(`Gemini API 오류(${res.status}): ${msg}`);
+            }
+            if (res.status === 429) {
+              throw new Error('무료 API 요청 한도 초과(429). 잠시 후 다시 시도해 주세요.');
+            }
+            throw new Error(msg);
+          }
+
+          const data = await res.json();
+          const textPart = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
+          if (!textPart) throw new Error('AI가 빈 응답을 반환했습니다.');
+
+          if (modelName !== cfg.model) {
+            cfg.model = modelName;
+            saveGeminiConfig(cfg);
+            renderGeminiUI();
+          }
+
+          const parsed = extractJsonObject(textPart);
+          const rawList = Array.isArray(parsed) ? parsed : (Array.isArray(parsed.questions) ? parsed.questions : []);
+
+          const cleanBoxes = [];
+          for (const q of rawList) {
+            const b = q?.box_2d || q?.box || q?.bbox;
+            if (!Array.isArray(b) || b.length !== 4) continue;
+            let [ymin, xmin, ymax, xmax] = b.map(Number);
+            if ([ymin, xmin, ymax, xmax].some(v => Number.isNaN(v))) continue;
+            if (ymin > ymax) [ymin, ymax] = [ymax, ymin];
+            if (xmin > xmax) [xmin, xmax] = [xmax, xmin];
+
+            // Convert 0-1000 to 0-1 with gentle safety margin so left choice numbers / bottom lines don't clip
+            const padX = 0.006;
+            const padY = 0.006;
+            const x0 = Math.max(0, Math.min(1, xmin / 1000 - padX));
+            const y0 = Math.max(0, Math.min(1, ymin / 1000 - padY));
+            const x1 = Math.max(0, Math.min(1, xmax / 1000 + padX));
+            const y1 = Math.max(0, Math.min(1, ymax / 1000 + padY));
+            if (x1 - x0 < 0.04 || y1 - y0 < 0.03) continue;
+
+            const qnum = String(q?.qnum || '').replace(/[^0-9A-Za-z-]/g, '').trim();
+            const cand = { x0, y0, x1, y1, qnum };
+            if (!cleanBoxes.some(ex => computeBoxIoU(ex, cand) > 0.84)) {
+              cleanBoxes.push(cand);
+            }
+          }
+
+          return sortMcBoxesReadingOrder(cleanBoxes);
+        }
+      }
+      throw lastErr || new Error('AI 문항 자동 탐지에 실패했습니다.');
+    }
+
+    function setMcAiLoading(busy, text) {
+      mcAiBusy = busy;
+      const overlay = document.getElementById('mcLoadingOverlay');
+      const txtEl = document.getElementById('mcLoadingText');
+      const aiBtn = document.getElementById('mcAiDetectBtn');
+      const runBtn = document.getElementById('mcRunOcrBtn');
+      if (text && txtEl) txtEl.textContent = text;
+      if (overlay) overlay.classList.toggle('active', busy);
+      if (aiBtn) {
+        aiBtn.disabled = busy;
+        aiBtn.textContent = busy ? '⏳ 탐지 중...' : '✨ AI 문항 자동 탐지';
+      }
+      if (runBtn) runBtn.disabled = busy || getMcTotalBoxes() === 0;
+    }
+
+    async function runMcAiAutoDetect(pageIdx = mcCurrentPage, opts = {}) {
+      if (mcAiBusy) return;
+      const pg = mcPages[pageIdx];
+      if (!pg) return;
+
+      const cfg = loadGeminiConfig();
+      if (!cfg || !cfg.apiKey) {
+        if (!opts.auto) {
+          showToast('AI 자동 탐지를 쓰려면 먼저 백업 / 설정에서 Gemini API 키를 등록해 주세요.', 'error');
+        }
+        return;
+      }
+
+      setMcAiLoading(true, `✨ AI가 [${pg.name}]에서 문항별 네모 영역을 자동으로 찾는 중입니다...`);
+      try {
+        const detected = await callGeminiDetectQuestionBoxes(pg.imgEl, cfg);
+        // Check if modal is still open on the same session
+        if (!mcPages[pageIdx] || mcPages[pageIdx] !== pg) return;
+
+        pg.aiDetected = true;
+        if (detected.length > 0) {
+          if (pg.boxes.length > 0) pushMcHistory(pg);
+          pg.boxes = detected;
+          mcSelectedBox = -1;
+          renderMcPage();
+          showToast(`✨ AI가 ${detected.length}개 문항을 자동으로 찾았습니다. 어긋난 네모만 드래그해 수정하세요.`, 'success');
+        } else {
+          showToast('AI가 문항 영역을 찾지 못했습니다. 직접 드래그해 네모를 그려주세요.', 'info');
+        }
+      } catch (err) {
+        console.error(err);
+        showToast('AI 문항 탐지 오류: ' + err.message, 'error');
+      } finally {
+        setMcAiLoading(false);
       }
     }
 
@@ -3538,21 +3900,26 @@
       document.getElementById('mcNextPage').disabled = mcCurrentPage >= mcPages.length - 1;
       document.getElementById('mcPageNav').style.display = mcPages.length > 1 ? 'flex' : 'none';
 
-      // Render numbered boxes on current page
       const overlay = document.getElementById('mcOverlay');
-      // Compute global starting index across previous pages so numbering stays intuitive
       let globalOffset = 0;
       for (let i = 0; i < mcCurrentPage; i++) globalOffset += mcPages[i].boxes.length;
 
+      const handles = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
       overlay.innerHTML = pg.boxes.map((b, idx) => {
         const left = (b.x0 * 100).toFixed(3);
         const top = (b.y0 * 100).toFixed(3);
         const width = ((b.x1 - b.x0) * 100).toFixed(3);
         const height = ((b.y1 - b.y0) * 100).toFixed(3);
+        const selCls = idx === mcSelectedBox ? ' selected' : '';
+        const numText = b.qnum ? `#${globalOffset + idx + 1} (${escapeHtml(b.qnum)}번)` : `#${globalOffset + idx + 1}`;
+        const handleHtml = handles
+          .map(h => `<span class="mc-handle mc-h-${h}" data-mc-handle="${h}" data-mc-box-idx="${idx}"></span>`)
+          .join('');
         return `
-          <div class="mc-box" style="left:${left}%;top:${top}%;width:${width}%;height:${height}%;">
-            <span class="mc-box-label">#${globalOffset + idx + 1}</span>
+          <div class="mc-box${selCls}" data-mc-box="${idx}" style="left:${left}%;top:${top}%;width:${width}%;height:${height}%;">
+            <span class="mc-box-label">${numText}</span>
             <button type="button" class="mc-box-del" data-mc-del-box="${idx}" title="이 문항 박스 삭제">×</button>
+            ${handleHtml}
           </div>
         `;
       }).join('');
@@ -3564,10 +3931,11 @@
       document.getElementById('mcBoxCountPill').textContent = pillTxt;
 
       const runBtn = document.getElementById('mcRunOcrBtn');
-      runBtn.disabled = total === 0;
+      runBtn.disabled = mcAiBusy || total === 0;
       runBtn.textContent = `✨ 선택한 ${total}개 문항 일괄 OCR 실행`;
 
-      document.getElementById('mcUndoBtn').disabled = pg.boxes.length === 0;
+      document.getElementById('mcUndoBtn').disabled = !(pg.history && pg.history.length > 0);
+      document.getElementById('mcSortBtn').disabled = pg.boxes.length < 2;
       document.getElementById('mcClearPageBtn').disabled = pg.boxes.length === 0;
     }
 
@@ -3577,21 +3945,37 @@
         imgEl: it.imgEl,
         naturalW: it.imgEl.naturalWidth || it.imgEl.width,
         naturalH: it.imgEl.naturalHeight || it.imgEl.height,
-        boxes: []
+        boxes: [],
+        history: [],
+        aiDetected: false
       }));
       mcCurrentPage = 0;
       mcZoomMode = 'fit';
       mcPanMode = false;
+      mcSelectedBox = -1;
+      mcAction = null;
       document.getElementById('mcStage').classList.remove('pan-mode');
       document.getElementById('mcPanToggle').classList.remove('btn-primary');
       document.getElementById('mcActiveRect').style.display = 'none';
+      setMcAiLoading(false);
       document.getElementById('multiCropModal').classList.add('open');
-      requestAnimationFrame(() => renderMcPage());
+
+      requestAnimationFrame(() => {
+        renderMcPage();
+        // Automatically detect question boxes on the first page when Gemini API key is configured
+        const cfg = loadGeminiConfig();
+        const engine = document.getElementById('imgqOcrEngine')?.value;
+        if (cfg && cfg.apiKey && engine === 'gemini') {
+          runMcAiAutoDetect(0, { auto: true });
+        }
+      });
     }
 
     function closeMultiCropStudio() {
       document.getElementById('multiCropModal').classList.remove('open');
-      mcDrag.active = false;
+      mcAction = null;
+      mcSelectedBox = -1;
+      setMcAiLoading(false);
       document.getElementById('mcActiveRect').style.display = 'none';
     }
 
@@ -3612,13 +3996,74 @@
         };
       };
 
+      const applyBoxDomRect = (boxIdx, b) => {
+        const el = document.querySelector(`#mcOverlay .mc-box[data-mc-box="${boxIdx}"]`);
+        if (!el) return;
+        el.style.left = `${(b.x0 * 100).toFixed(3)}%`;
+        el.style.top = `${(b.y0 * 100).toFixed(3)}%`;
+        el.style.width = `${((b.x1 - b.x0) * 100).toFixed(3)}%`;
+        el.style.height = `${((b.y1 - b.y0) * 100).toFixed(3)}%`;
+      };
+
       const onStart = (e) => {
-        if (mcPanMode) return;
+        if (mcPanMode || mcAiBusy) return;
         if (e.target.closest('.mc-box-del')) return;
         if (e.touches && e.touches.length > 1) return; // Allow 2-finger pinch/scroll
+        const pg = mcPages[mcCurrentPage];
+        if (!pg) return;
+
+        const handleEl = e.target.closest('.mc-handle');
+        if (handleEl) {
+          e.preventDefault();
+          const idx = parseInt(handleEl.dataset.mcBoxIdx, 10);
+          const handle = handleEl.dataset.mcHandle;
+          if (!pg.boxes[idx]) return;
+          mcSelectedBox = idx;
+          document.querySelectorAll('#mcOverlay .mc-box').forEach(el => {
+            el.classList.toggle('selected', parseInt(el.dataset.mcBox, 10) === idx);
+          });
+          const p = getStagePos(e);
+          mcAction = {
+            type: 'resize',
+            idx,
+            handle,
+            startX: p.x,
+            startY: p.y,
+            origBox: { ...pg.boxes[idx] },
+            snapshot: cloneMcBoxes(pg.boxes),
+            moved: false
+          };
+          return;
+        }
+
+        const boxEl = e.target.closest('.mc-box');
+        if (boxEl) {
+          e.preventDefault();
+          const idx = parseInt(boxEl.dataset.mcBox, 10);
+          if (!pg.boxes[idx]) return;
+          mcSelectedBox = idx;
+          document.querySelectorAll('#mcOverlay .mc-box').forEach(el => {
+            el.classList.toggle('selected', parseInt(el.dataset.mcBox, 10) === idx);
+          });
+          const p = getStagePos(e);
+          mcAction = {
+            type: 'move',
+            idx,
+            startX: p.x,
+            startY: p.y,
+            origBox: { ...pg.boxes[idx] },
+            snapshot: cloneMcBoxes(pg.boxes),
+            moved: false
+          };
+          return;
+        }
+
+        // Clicked empty image area -> draw new question box
         e.preventDefault();
+        mcSelectedBox = -1;
+        document.querySelectorAll('#mcOverlay .mc-box.selected').forEach(el => el.classList.remove('selected'));
         const p = getStagePos(e);
-        mcDrag = { active: true, startX: p.x, startY: p.y, x: p.x, y: p.y, w: 0, h: 0 };
+        mcAction = { type: 'draw', startX: p.x, startY: p.y, x: p.x, y: p.y, w: 0, h: 0 };
         activeRect.style.display = 'block';
         activeRect.style.left = `${p.x}px`;
         activeRect.style.top = `${p.y}px`;
@@ -3627,41 +4072,106 @@
       };
 
       const onMove = (e) => {
-        if (!mcDrag.active) return;
+        if (!mcAction) return;
         if (e.touches && e.touches.length > 1) {
-          mcDrag.active = false;
+          mcAction = null;
           activeRect.style.display = 'none';
           return;
         }
         e.preventDefault();
+        const pg = mcPages[mcCurrentPage];
+        if (!pg) return;
         const p = getStagePos(e);
-        const x = Math.min(mcDrag.startX, p.x);
-        const y = Math.min(mcDrag.startY, p.y);
-        const w = Math.abs(p.x - mcDrag.startX);
-        const h = Math.abs(p.y - mcDrag.startY);
-        mcDrag.x = x; mcDrag.y = y; mcDrag.w = w; mcDrag.h = h;
 
-        activeRect.style.left = `${x}px`;
-        activeRect.style.top = `${y}px`;
-        activeRect.style.width = `${w}px`;
-        activeRect.style.height = `${h}px`;
+        if (mcAction.type === 'move') {
+          const dx = (p.x - mcAction.startX) / p.bw;
+          const dy = (p.y - mcAction.startY) / p.bh;
+          if (Math.abs(p.x - mcAction.startX) > 2 || Math.abs(p.y - mcAction.startY) > 2) {
+            mcAction.moved = true;
+          }
+          const ob = mcAction.origBox;
+          const bw = ob.x1 - ob.x0;
+          const bh = ob.y1 - ob.y0;
+          let nx0 = Math.max(0, Math.min(1 - bw, ob.x0 + dx));
+          let ny0 = Math.max(0, Math.min(1 - bh, ob.y0 + dy));
+          pg.boxes[mcAction.idx].x0 = nx0;
+          pg.boxes[mcAction.idx].y0 = ny0;
+          pg.boxes[mcAction.idx].x1 = nx0 + bw;
+          pg.boxes[mcAction.idx].y1 = ny0 + bh;
+          applyBoxDomRect(mcAction.idx, pg.boxes[mcAction.idx]);
+          return;
+        }
+
+        if (mcAction.type === 'resize') {
+          const dx = (p.x - mcAction.startX) / p.bw;
+          const dy = (p.y - mcAction.startY) / p.bh;
+          if (Math.abs(p.x - mcAction.startX) > 2 || Math.abs(p.y - mcAction.startY) > 2) {
+            mcAction.moved = true;
+          }
+          const ob = mcAction.origBox;
+          const h = mcAction.handle;
+          const minW = Math.max(0.025, 18 / p.bw);
+          const minH = Math.max(0.025, 18 / p.bh);
+
+          let x0 = ob.x0, y0 = ob.y0, x1 = ob.x1, y1 = ob.y1;
+          if (h.includes('w')) x0 = Math.max(0, Math.min(x1 - minW, ob.x0 + dx));
+          if (h.includes('e')) x1 = Math.min(1, Math.max(x0 + minW, ob.x1 + dx));
+          if (h.includes('n')) y0 = Math.max(0, Math.min(y1 - minH, ob.y0 + dy));
+          if (h.includes('s')) y1 = Math.min(1, Math.max(y0 + minH, ob.y1 + dy));
+
+          pg.boxes[mcAction.idx].x0 = x0;
+          pg.boxes[mcAction.idx].y0 = y0;
+          pg.boxes[mcAction.idx].x1 = x1;
+          pg.boxes[mcAction.idx].y1 = y1;
+          applyBoxDomRect(mcAction.idx, pg.boxes[mcAction.idx]);
+          return;
+        }
+
+        if (mcAction.type === 'draw') {
+          const x = Math.min(mcAction.startX, p.x);
+          const y = Math.min(mcAction.startY, p.y);
+          const w = Math.abs(p.x - mcAction.startX);
+          const h = Math.abs(p.y - mcAction.startY);
+          mcAction.x = x; mcAction.y = y; mcAction.w = w; mcAction.h = h;
+          activeRect.style.left = `${x}px`;
+          activeRect.style.top = `${y}px`;
+          activeRect.style.width = `${w}px`;
+          activeRect.style.height = `${h}px`;
+        }
       };
 
       const onEnd = () => {
-        if (!mcDrag.active) return;
-        mcDrag.active = false;
+        if (!mcAction) return;
+        const act = mcAction;
+        mcAction = null;
         activeRect.style.display = 'none';
 
-        const bw = imgEl.clientWidth || 1;
-        const bh = imgEl.clientHeight || 1;
-        if (mcDrag.w >= 18 && mcDrag.h >= 18 && mcPages[mcCurrentPage]) {
-          mcPages[mcCurrentPage].boxes.push({
-            x0: Math.max(0, Math.min(1, mcDrag.x / bw)),
-            y0: Math.max(0, Math.min(1, mcDrag.y / bh)),
-            x1: Math.max(0, Math.min(1, (mcDrag.x + mcDrag.w) / bw)),
-            y1: Math.max(0, Math.min(1, (mcDrag.y + mcDrag.h) / bh))
-          });
+        const pg = mcPages[mcCurrentPage];
+        if (!pg) return;
+
+        if (act.type === 'move' || act.type === 'resize') {
+          if (act.moved && act.snapshot) {
+            pushMcHistory(pg, act.snapshot);
+          }
           renderMcPage();
+          return;
+        }
+
+        if (act.type === 'draw') {
+          const bw = imgEl.clientWidth || 1;
+          const bh = imgEl.clientHeight || 1;
+          if (act.w >= 18 && act.h >= 18) {
+            pushMcHistory(pg);
+            pg.boxes.push({
+              x0: Math.max(0, Math.min(1, act.x / bw)),
+              y0: Math.max(0, Math.min(1, act.y / bh)),
+              x1: Math.max(0, Math.min(1, (act.x + act.w) / bw)),
+              y1: Math.max(0, Math.min(1, (act.y + act.h) / bh)),
+              qnum: ''
+            });
+            mcSelectedBox = pg.boxes.length - 1;
+            renderMcPage();
+          }
         }
       };
 
@@ -3678,18 +4188,31 @@
         if (!del) return;
         e.stopPropagation();
         const idx = parseInt(del.dataset.mcDelBox, 10);
-        if (mcPages[mcCurrentPage] && idx >= 0 && idx < mcPages[mcCurrentPage].boxes.length) {
-          mcPages[mcCurrentPage].boxes.splice(idx, 1);
+        const pg = mcPages[mcCurrentPage];
+        if (pg && idx >= 0 && idx < pg.boxes.length) {
+          pushMcHistory(pg);
+          pg.boxes.splice(idx, 1);
+          if (mcSelectedBox === idx) mcSelectedBox = -1;
+          else if (mcSelectedBox > idx) mcSelectedBox--;
           renderMcPage();
         }
       });
 
-      document.getElementById('mcPrevPage').addEventListener('click', () => {
-        if (mcCurrentPage > 0) { mcCurrentPage--; renderMcPage(); }
-      });
-      document.getElementById('mcNextPage').addEventListener('click', () => {
-        if (mcCurrentPage < mcPages.length - 1) { mcCurrentPage++; renderMcPage(); }
-      });
+      const goToMcPage = (nextIdx) => {
+        if (mcAiBusy || nextIdx < 0 || nextIdx >= mcPages.length) return;
+        mcCurrentPage = nextIdx;
+        mcSelectedBox = -1;
+        renderMcPage();
+        const pg = mcPages[mcCurrentPage];
+        const cfg = loadGeminiConfig();
+        const engine = document.getElementById('imgqOcrEngine')?.value;
+        if (pg && !pg.aiDetected && pg.boxes.length === 0 && cfg && cfg.apiKey && engine === 'gemini') {
+          runMcAiAutoDetect(mcCurrentPage, { auto: true });
+        }
+      };
+
+      document.getElementById('mcPrevPage').addEventListener('click', () => goToMcPage(mcCurrentPage - 1));
+      document.getElementById('mcNextPage').addEventListener('click', () => goToMcPage(mcCurrentPage + 1));
 
       document.querySelectorAll('[data-mc-zoom]').forEach(btn => {
         btn.addEventListener('click', () => {
@@ -3704,21 +4227,39 @@
         document.getElementById('mcPanToggle').classList.toggle('btn-primary', mcPanMode);
       });
 
+      document.getElementById('mcAiDetectBtn').addEventListener('click', () => {
+        runMcAiAutoDetect(mcCurrentPage, { auto: false });
+      });
+
+      document.getElementById('mcSortBtn').addEventListener('click', () => {
+        const pg = mcPages[mcCurrentPage];
+        if (!pg || pg.boxes.length < 2) return;
+        pushMcHistory(pg);
+        pg.boxes = sortMcBoxesReadingOrder(pg.boxes);
+        mcSelectedBox = -1;
+        renderMcPage();
+        showToast('왼쪽 단부터 위에서 아래 순서로 번호를 정렬했습니다.', 'success');
+      });
+
       document.getElementById('mcAddFullBtn').addEventListener('click', () => {
-        if (!mcPages[mcCurrentPage]) return;
-        mcPages[mcCurrentPage].boxes.push({ x0: 0, y0: 0, x1: 1, y1: 1 });
+        const pg = mcPages[mcCurrentPage];
+        if (!pg) return;
+        pushMcHistory(pg);
+        pg.boxes.push({ x0: 0, y0: 0, x1: 1, y1: 1, qnum: '' });
+        mcSelectedBox = pg.boxes.length - 1;
         renderMcPage();
       });
 
       document.getElementById('mcUndoBtn').addEventListener('click', () => {
-        if (!mcPages[mcCurrentPage] || !mcPages[mcCurrentPage].boxes.length) return;
-        mcPages[mcCurrentPage].boxes.pop();
-        renderMcPage();
+        undoMcAction();
       });
 
       document.getElementById('mcClearPageBtn').addEventListener('click', () => {
-        if (!mcPages[mcCurrentPage]) return;
-        mcPages[mcCurrentPage].boxes = [];
+        const pg = mcPages[mcCurrentPage];
+        if (!pg || !pg.boxes.length) return;
+        pushMcHistory(pg);
+        pg.boxes = [];
+        mcSelectedBox = -1;
         renderMcPage();
       });
 
@@ -3735,8 +4276,9 @@
             const sy = Math.max(0, Math.round(b.y0 * pg.naturalH));
             const sw = Math.max(10, Math.round((b.x1 - b.x0) * pg.naturalW));
             const sh = Math.max(10, Math.round((b.y1 - b.y0) * pg.naturalH));
+            const label = b.qnum ? `${baseName} #${seq} (${b.qnum}번)` : `${baseName} #${seq}`;
             items.push({
-              name: `${baseName} #${seq}`,
+              name: label,
               imgEl: pg.imgEl,
               cropBox: { sx, sy, sw, sh }
             });
@@ -5987,12 +6529,20 @@
           return;
         }
 
-        // Ctrl+Z undo last box in Multi-Crop Studio
-        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
-          if (document.getElementById('multiCropModal').classList.contains('open')) {
+        // Multi-Crop Studio shortcuts (Ctrl+Z undo, Delete/Backspace remove selected box)
+        if (document.getElementById('multiCropModal').classList.contains('open')) {
+          if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
             e.preventDefault();
-            if (mcPages[mcCurrentPage] && mcPages[mcCurrentPage].boxes.length) {
-              mcPages[mcCurrentPage].boxes.pop();
+            undoMcAction();
+            return;
+          }
+          if (!isTyping && (e.key === 'Delete' || e.key === 'Backspace') && mcSelectedBox >= 0) {
+            e.preventDefault();
+            const pg = mcPages[mcCurrentPage];
+            if (pg && pg.boxes[mcSelectedBox]) {
+              pushMcHistory(pg);
+              pg.boxes.splice(mcSelectedBox, 1);
+              mcSelectedBox = -1;
               renderMcPage();
             }
             return;
