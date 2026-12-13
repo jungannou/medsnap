@@ -476,6 +476,8 @@
     .choice-item:hover, .choice-item:focus, .choice-item:active {
       outline: none;
     }
+    .choice-item.multi-picked { border-color: var(--primary); background: var(--primary-soft); font-weight: 700; }
+    .choice-item.multi-picked .choice-num { background: var(--primary); border-color: var(--primary); color: #fff; }
     .choice-item.correct { border-color: var(--success); background: var(--success-soft); font-weight: 700; }
     .choice-item.wrong { border-color: var(--danger); background: var(--danger-soft); }
     .choice-num {
@@ -1401,7 +1403,7 @@
               </div>
 
               <div class="mb-2">
-                <label class="label">자동 분류된 선지 (클릭하여 병명/정답 자동 입력)</label>
+                <label class="label">자동 분류된 선지 (클릭하여 정답 지정 · 복수 선택 가능)</label>
                 <div class="chip-wrap" id="parsedChoiceChips">
                   <span style="font-size: 0.82rem; color: var(--text-muted);">왼쪽에 문제를 붙여넣으면 선지가 여기에 표시됩니다.</span>
                 </div>
@@ -1637,7 +1639,7 @@
             <textarea id="editChoices" class="textarea" style="min-height: 115px;"></textarea>
           </div>
           <div>
-            <label class="label">선지 1클릭 정답 지정</label>
+            <label class="label">선지 클릭 정답 지정 (복수 정답 선택 가능)</label>
             <div class="chip-wrap" id="editChoiceChips"></div>
           </div>
         </div>
@@ -1784,13 +1786,13 @@
     // Study session state
     let studyQueue = [];
     let studyIndex = 0;
-    let sessionResults = new Map(); // cardId -> { isRevealed, selectedMcqIdx, currentGradeResult }
+    let sessionResults = new Map(); // cardId -> { isRevealed, selectedMcqIndices, currentGradeResult }
     let currentCard = null;
     let currentImgIdx = 0;
     let showStemHint = true;
     let showChoiceHint = true;
     let isRevealed = false;
-    let selectedMcqIdx = null;
+    let selectedMcqIndices = [];
     let currentGradeResult = null; // null | 'correct' | 'wrong' | 'ungraded'
     let autoNextTimer = null;
     let sessionCorrect = 0;
@@ -1804,7 +1806,7 @@
     // Edit modal state
     let editImages = [];
     let editPageImage = null;
-    let editAnswerChoiceIndex = -1;
+    let editAnswerChoiceIndices = [];
 
     // Cropper state
     let cropCallback = null;
@@ -1974,14 +1976,46 @@
       });
     }
 
+    function normalizeChoiceIndices(indices, maxLen) {
+      if (!Array.isArray(indices)) return [];
+      const set = new Set();
+      for (const v of indices) {
+        const n = parseInt(v, 10);
+        if (!Number.isNaN(n) && n >= 0 && (typeof maxLen !== 'number' || n < maxLen)) {
+          set.add(n);
+        }
+      }
+      return Array.from(set).sort((a, b) => a - b);
+    }
+
+    function formatAnswerFromIndices(choices, indices) {
+      const list = normalizeChoiceIndices(indices, Array.isArray(choices) ? choices.length : undefined);
+      if (!list.length) return '';
+      return list.map(i => `${i + 1}번: ${choices[i] || ''}`).join(' / ');
+    }
+
+    function toggleAnswerIndex(indices, idx, maxLen) {
+      const cur = normalizeChoiceIndices(indices, maxLen);
+      const pos = cur.indexOf(idx);
+      if (pos >= 0) cur.splice(pos, 1);
+      else cur.push(idx);
+      return normalizeChoiceIndices(cur, maxLen);
+    }
+
     function createEmptyCard(partial = {}) {
+      const choices = Array.isArray(partial.choices) ? partial.choices : [];
+      let answerChoiceIndices = normalizeChoiceIndices(partial.answerChoiceIndices, choices.length || 99);
+      if (!answerChoiceIndices.length && typeof partial.answerChoiceIndex === 'number' && partial.answerChoiceIndex >= 0) {
+        answerChoiceIndices = [partial.answerChoiceIndex];
+      }
       return {
         id: uid(),
         deck: partial.deck || '기본 덱',
         stem: partial.stem || '',
-        choices: Array.isArray(partial.choices) ? partial.choices : [],
+        choices,
         answer: partial.answer || '',
-        answerChoiceIndex: typeof partial.answerChoiceIndex === 'number' ? partial.answerChoiceIndex : -1,
+        answerChoiceIndex: answerChoiceIndices.length ? answerChoiceIndices[0] : -1,
+        answerChoiceIndices,
         explanation: partial.explanation || '',
         images: Array.isArray(partial.images) ? partial.images : [],
         pageImage: partial.pageImage || null,
@@ -2000,35 +2034,56 @@
     }
 
     /* ============================================================
-       4. SIMPLE PASS / FAIL GRADING ENGINE (맞음 / 틀림)
+       4. SIMPLE PASS / FAIL GRADING ENGINE (맞음 / 틀림 · 복수 정답 지원)
     ============================================================ */
     function isWrongCard(card) {
       return Boolean(card && card.srs && (card.srs.lastRated === 1 || card.srs.lastRated === 2));
     }
 
-    function getCorrectChoiceIndex(card) {
-      if (!card || !Array.isArray(card.choices) || !card.choices.length) return -1;
-      if (typeof card.answerChoiceIndex === 'number' && card.answerChoiceIndex >= 0 && card.answerChoiceIndex < card.choices.length) {
-        return card.answerChoiceIndex;
+    function getCorrectChoiceIndices(card) {
+      if (!card || !Array.isArray(card.choices) || !card.choices.length) return [];
+      const len = card.choices.length;
+
+      if (Array.isArray(card.answerChoiceIndices) && card.answerChoiceIndices.length) {
+        const valid = normalizeChoiceIndices(card.answerChoiceIndices, len);
+        if (valid.length) return valid;
       }
+
+      if (typeof card.answerChoiceIndex === 'number' && card.answerChoiceIndex >= 0 && card.answerChoiceIndex < len) {
+        return [card.answerChoiceIndex];
+      }
+
       const ans = String(card.answer || '').trim();
-      if (!ans) return -1;
-      const numMatch = ans.match(/^([1-5])\s*번(?:\s*[:.)]|\s|$)/);
-      if (numMatch) {
-        const nIdx = parseInt(numMatch[1], 10) - 1;
-        if (nIdx >= 0 && nIdx < card.choices.length) return nIdx;
+      if (!ans) return [];
+
+      // Parse explicit multi-choice numbering like "2번: ... / 4번: ..." or "2, 4번" or "2번, 4번"
+      const multiLead = ans.match(/^([1-5](?:\s*[,/·&+]\s*[1-5])+)\s*번/);
+      if (multiLead) {
+        const nums = multiLead[1].match(/[1-5]/g) || [];
+        const idxs = normalizeChoiceIndices(nums.map(n => parseInt(n, 10) - 1), len);
+        if (idxs.length) return idxs;
       }
+      const repeatedNums = Array.from(ans.matchAll(/(?:^|[\/,·\s])([1-5])\s*번(?:\s*[:.)]|$|\s|,|\/)/g))
+        .map(m => parseInt(m[1], 10) - 1);
+      const validRepeated = normalizeChoiceIndices(repeatedNums, len);
+      if (validRepeated.length) return validRepeated;
+
       const ansLow = ans.toLowerCase();
       const exact = card.choices.findIndex(ch => String(ch || '').trim().toLowerCase() === ansLow);
-      if (exact >= 0) return exact;
+      if (exact >= 0) return [exact];
       if (ansLow.length >= 2) {
         const sub = card.choices.findIndex(ch => {
           const cLow = String(ch || '').trim().toLowerCase();
           return cLow.includes(ansLow) || (cLow.length >= 2 && ansLow.includes(cLow));
         });
-        if (sub >= 0) return sub;
+        if (sub >= 0) return [sub];
       }
-      return -1;
+      return [];
+    }
+
+    function getCorrectChoiceIndex(card) {
+      const list = getCorrectChoiceIndices(card);
+      return list.length ? list[0] : -1;
     }
 
     function applySimpleGrade(card, isCorrect) {
@@ -2513,6 +2568,7 @@
                 choices: pg.choices,
                 answer: pg.detectedDisease || '',
                 answerChoiceIndex: -1,
+                answerChoiceIndices: [],
                 explanation: '',
                 images: pg.images,
                 pageImage: pg.pageImage,
@@ -2555,10 +2611,11 @@
           const imgLabel = c.images.length
             ? `사진 ${c.images.length}장`
             : '원본 슬라이드 (추출 사진 없음)';
+          const selSet = new Set(getCorrectChoiceIndices(c));
           const chips = c.choices
             .map((ch, ci) => {
-              const isSel = c.answerChoiceIndex === ci || (c.answer && c.answer === ch);
-              return `<button type="button" class="choice-chip ${isSel ? 'selected' : ''}" data-pidx="${idx}" data-cidx="${ci}">${ci + 1}. ${escapeHtml(ch)}</button>`;
+              const isSel = selSet.has(ci);
+              return `<button type="button" class="choice-chip ${isSel ? 'selected' : ''}" data-pidx="${idx}" data-cidx="${ci}">${isSel ? '✓ ' : ''}${ci + 1}. ${escapeHtml(ch)}</button>`;
             })
             .join('');
 
@@ -2897,7 +2954,7 @@
 
       if (!rawLines.length) {
         const fallbackText = String(ocrData?.text || '').trim();
-        return { text: fallbackText, coloredChoiceIndex: -1 };
+        return { text: fallbackText, coloredChoiceIndices: [] };
       }
 
       // Separate standalone left-margin choice markers (e.g., "1)", "2)", "①") from body text lines
@@ -2995,8 +3052,8 @@
         }
       }
 
-      // Compute color ink ratio per row to detect blue/red highlighted answer choice
-      let coloredChoiceIndex = -1;
+      // Compute color ink ratio per row to detect blue/red highlighted answer choice(s)
+      let coloredChoiceIndices = [];
       if (detectColor) {
         const origData = origCanvas.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, W, H).data;
         const rowColors = mergedRows.map(r => (r.bbox ? measureColoredInkRatio(origData, W, H, bg, r.bbox) : 0));
@@ -3035,19 +3092,20 @@
           const avgs = choiceColorBuckets.map(arr => (arr && arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : 0));
           const sorted = [...avgs].sort((a, b) => a - b);
           const median = sorted[Math.floor(sorted.length / 2)] || 0;
+          const minV = sorted[0] || 0;
           const highlighted = avgs
             .map((v, idx) => ({ v, idx }))
-            .filter(item => item.v >= 0.28 && item.v - median >= 0.22);
+            .filter(item => item.v >= 0.25 && item.v - minV >= 0.18);
 
-          if (highlighted.length === 1) {
-            coloredChoiceIndex = highlighted[0].idx;
+          if (highlighted.length >= 1 && highlighted.length < choiceColorBuckets.length) {
+            coloredChoiceIndices = highlighted.map(h => h.idx);
           }
         }
       }
 
       return {
         text: mergedRows.map(r => r.text).join('\n'),
-        coloredChoiceIndex
+        coloredChoiceIndices
       };
     }
 
@@ -3311,10 +3369,10 @@
     }
 
     function detectBlueChoiceOnCanvas(canvas, bg, photoBoxes, numChoices, geminiYRanges) {
-      if (!canvas || numChoices < 2) return { choiceIndex: -1, method: 'none' };
+      if (!canvas || numChoices < 2) return { choiceIndices: [], method: 'none' };
       const W = canvas.width;
       const H = canvas.height;
-      if (W < 40 || H < 40) return { choiceIndex: -1, method: 'none' };
+      if (W < 40 || H < 40) return { choiceIndices: [], method: 'none' };
 
       const ctx = canvas.getContext('2d', { willReadFrequently: true });
       const data = ctx.getImageData(0, 0, W, H).data;
@@ -3369,27 +3427,30 @@
 
       let totalBlue = 0;
       for (let p = 0; p < blueMask.length; p++) totalBlue += blueMask[p];
-      if (totalBlue < 18) return { choiceIndex: -1, method: 'no_blue_pixels' };
+      if (totalBlue < 12) return { choiceIndices: [], method: 'no_blue_pixels' };
 
       const pickWinner = (stats, methodName) => {
         if (!stats || stats.length !== numChoices) return null;
         const ratios = stats.map(s => s.ratio);
         const sortedR = [...ratios].sort((a, b) => a - b);
-        const med = sortedR[Math.floor(sortedR.length / 2)] || 0;
-        let bestIdx = 0;
-        for (let i = 1; i < stats.length; i++) {
-          if (stats[i].ratio > stats[bestIdx].ratio) bestIdx = i;
+        const minR = sortedR[0] || 0;
+        const minBlue = Math.min(...stats.map(s => s.blue));
+
+        // Support single OR multiple blue-highlighted correct choices (1 to numChoices - 1)
+        const winners = [];
+        for (let i = 0; i < stats.length; i++) {
+          const s = stats[i];
+          const strongBlue = s.blue >= 14 && s.ratio >= 0.14 && (s.ratio - minR) >= 0.10;
+          const shortBlue = s.blue >= 10 && s.ratio >= 0.28 && (s.ratio - minR) >= 0.18;
+          const exclusiveBlue = s.blue >= 20 && minBlue <= 4 && s.ratio >= 0.045;
+          if (strongBlue || shortBlue || exclusiveBlue) {
+            winners.push(i);
+          }
         }
-        const best = stats[bestIdx];
-        const secondR = sortedR.length >= 2 ? sortedR[sortedR.length - 2] : 0;
-        const sortedCnt = stats.map(s => s.blue).sort((a, b) => a - b);
-        const secondCnt = sortedCnt.length >= 2 ? sortedCnt[sortedCnt.length - 2] : 0;
 
-        const strongRatioWin = best.blue >= 18 && best.ratio >= 0.14 && (best.ratio - med) >= 0.10 && (best.ratio - secondR) >= 0.08;
-        const exclusiveBlueWin = best.blue >= 25 && secondCnt <= 4 && best.ratio >= 0.04;
-
-        if (strongRatioWin || exclusiveBlueWin) {
-          return { choiceIndex: bestIdx, method: methodName, confidence: best.ratio };
+        if (winners.length >= 1 && winners.length < numChoices) {
+          const minWinnerConf = Math.min(...winners.map(i => stats[i].ratio));
+          return { choiceIndices: winners, method: methodName, confidence: minWinnerConf };
         }
         return null;
       };
@@ -3544,7 +3605,7 @@
         }
       }
 
-      return localResult || { choiceIndex: -1, method: 'ambiguous' };
+      return localResult || { choiceIndices: [], method: 'ambiguous' };
     }
 
     function buildGeminiTryModels(preferredModel) {
@@ -3690,8 +3751,8 @@
         '1. stem과 choices는 이미지에 적힌 한글·영어·숫자·단위를 오타 없이 최대한 정확하게 옮기세요. 한 문장 내 어색한 줄바꿈은 공백으로 자연스럽게 연결하고 상단 출제자 워터마크는 제외하세요.',
         '2. choices 각 항목 앞의 1), ① 등 번호 기호는 제거하세요.',
         detectColor
-          ? '3. choice_colors 및 blue_choice_number (매우 중요): 기출문제의 정답 선지 1개는 다른 검은색/회색 선지들과 달리 파란색(청색·남색·하늘색) 글씨로 표시되어 있습니다. 밑줄은 정답 표시가 아닙니다. 각 선지의 실제 글자 색상을 하나씩 확인해 choice_colors에 "black" 또는 "blue"로 기록하고, 파란색 선지의 번호(1-5)를 blue_choice_number에 적으세요. 파란색 선지가 없으면 0을 적으세요.'
-          : '3. choice_colors는 빈 배열 [], blue_choice_number는 0으로 두세요.',
+          ? '3. choice_colors 및 blue_choice_numbers (매우 중요 - 복수 정답 가능): 기출문제의 정답 선지(1개 또는 복수 정답 2개 이상)는 다른 검은색/회색 선지들과 달리 파란색(청색·남색·하늘색) 글씨로 표시되어 있습니다. 밑줄은 정답 표시가 아닙니다. 각 선지의 실제 글자 색상을 하나씩 확인해 choice_colors에 "black" 또는 "blue"로 기록하고, 파란색으로 쓰인 선지 번호(1-5)를 모두 오름차순으로 blue_choice_numbers 배열에 넣으세요(예: 1개면 [2], 복수 정답이면 [2, 4], 없으면 []).'
+          : '3. choice_colors는 빈 배열 [], blue_choice_numbers는 빈 배열 []로 두세요.',
         '4. choice_y_ranges: choices 배열과 같은 개수로, 각 선지 텍스트가 이미지 전체 높이(0-1000)에서 차지하는 [ymin, ymax] 정수 범위를 순서대로 적으세요.',
         '5. photo_boxes: 이미지 안에 포함된 임상 사진, 내시경, 세극등, CT/MRI/X-ray, 조직사진, 도표의 바운딩 박스를 0-1000 정규화 정수 좌표 [ymin, xmin, ymax, xmax] 배열로 반환하세요(사진이 없으면 []).'
       ].join('\n');
@@ -3702,7 +3763,7 @@
           stem: { type: 'STRING' },
           choices: { type: 'ARRAY', items: { type: 'STRING' } },
           choice_colors: { type: 'ARRAY', items: { type: 'STRING' } },
-          blue_choice_number: { type: 'INTEGER' },
+          blue_choice_numbers: { type: 'ARRAY', items: { type: 'INTEGER' } },
           choice_y_ranges: {
             type: 'ARRAY',
             items: { type: 'ARRAY', items: { type: 'INTEGER' } }
@@ -3712,7 +3773,7 @@
             items: { type: 'ARRAY', items: { type: 'INTEGER' } }
           }
         },
-        required: ['stem', 'choices', 'blue_choice_number']
+        required: ['stem', 'choices', 'blue_choice_numbers']
       };
 
       return callGeminiJsonWithFallback(
@@ -4833,7 +4894,7 @@
             let choices = [];
             let answer = '';
             let explanation = '';
-            let answerChoiceIndex = -1;
+            let answerChoiceIndices = [];
             let colorDetected = false;
             let ocrBadgeText = '';
 
@@ -4871,39 +4932,48 @@
                 }
               }
 
-              // Dual Blue Answer Choice Detection:
-              let pixelBlueIdx = -1;
+              // Dual Blue Answer Choice Detection (supports 1 or multiple blue answers):
+              let pixelBlueIndices = [];
               if (detectColor && choices.length >= 2) {
                 const pixDet = detectBlueChoiceOnCanvas(workCanvas, bg, photoBoxes, choices.length, g.choice_y_ranges);
-                if (pixDet && pixDet.choiceIndex >= 0 && pixDet.choiceIndex < choices.length) {
-                  pixelBlueIdx = pixDet.choiceIndex;
+                if (pixDet && Array.isArray(pixDet.choiceIndices) && pixDet.choiceIndices.length) {
+                  pixelBlueIndices = normalizeChoiceIndices(pixDet.choiceIndices, choices.length);
                 }
               }
 
-              let aiBlueIdx = -1;
+              let aiBlueIndices = [];
               if (detectColor && choices.length >= 2) {
-                const bNum = parseInt(g.blue_choice_number, 10);
-                if (!Number.isNaN(bNum) && bNum >= 1 && bNum <= choices.length) {
-                  aiBlueIdx = bNum - 1;
+                if (Array.isArray(g.blue_choice_numbers) && g.blue_choice_numbers.length) {
+                  aiBlueIndices = normalizeChoiceIndices(
+                    g.blue_choice_numbers.map(n => parseInt(n, 10) - 1),
+                    choices.length
+                  );
                 } else if (Array.isArray(g.choice_colors) && g.choice_colors.length === choices.length) {
                   const blueIndices = [];
                   g.choice_colors.forEach((col, ci) => {
                     if (/blue|cyan|navy|파란|파랑|청색/i.test(String(col || ''))) blueIndices.push(ci);
                   });
-                  if (blueIndices.length === 1) aiBlueIdx = blueIndices[0];
+                  if (blueIndices.length >= 1 && blueIndices.length < choices.length) {
+                    aiBlueIndices = normalizeChoiceIndices(blueIndices, choices.length);
+                  }
+                } else {
+                  const bNum = parseInt(g.blue_choice_number, 10);
+                  if (!Number.isNaN(bNum) && bNum >= 1 && bNum <= choices.length) {
+                    aiBlueIndices = [bNum - 1];
+                  }
                 }
               }
 
-              if (pixelBlueIdx >= 0) {
-                answerChoiceIndex = pixelBlueIdx;
+              if (pixelBlueIndices.length > 0) {
+                answerChoiceIndices = pixelBlueIndices;
                 colorDetected = true;
-              } else if (aiBlueIdx >= 0) {
-                answerChoiceIndex = aiBlueIdx;
+              } else if (aiBlueIndices.length > 0) {
+                answerChoiceIndices = aiBlueIndices;
                 colorDetected = true;
               }
 
-              if (answerChoiceIndex >= 0) {
-                answer = `${answerChoiceIndex + 1}번: ${choices[answerChoiceIndex]}`;
+              if (answerChoiceIndices.length > 0) {
+                answer = formatAnswerFromIndices(choices, answerChoiceIndices);
               }
 
               ocrBadgeText = usedModel ? `✨ ${usedModel.replace(/^gemini-/, '')}` : '✨ Gemini OCR';
@@ -4951,10 +5021,12 @@
               choices = parsed.choices;
               answer = parsed.detectedDisease || '';
 
-              if (built.coloredChoiceIndex >= 0 && built.coloredChoiceIndex < choices.length) {
-                answerChoiceIndex = built.coloredChoiceIndex;
-                answer = choices[built.coloredChoiceIndex];
-                colorDetected = true;
+              if (Array.isArray(built.coloredChoiceIndices) && built.coloredChoiceIndices.length) {
+                answerChoiceIndices = normalizeChoiceIndices(built.coloredChoiceIndices, choices.length);
+                if (answerChoiceIndices.length) {
+                  answer = formatAnswerFromIndices(choices, answerChoiceIndices);
+                  colorDetected = true;
+                }
               }
               ocrBadgeText = '브라우저 OCR';
             }
@@ -4977,7 +5049,8 @@
               stem,
               choices,
               answer,
-              answerChoiceIndex,
+              answerChoiceIndex: answerChoiceIndices.length ? answerChoiceIndices[0] : -1,
+              answerChoiceIndices,
               explanation,
               images: extractedImages,
               pageImage: fullPageDataUrl,
@@ -5005,6 +5078,7 @@
               choices: [],
               answer: '',
               answerChoiceIndex: -1,
+              answerChoiceIndices: [],
               explanation: '',
               images: extractedImages,
               pageImage: fullPageDataUrl,
@@ -5106,9 +5180,12 @@
             ? '재시도 대기 영역'
             : (c._autoCropped ? `자동 추출 ${c.images.length}장` : (c.images.length ? `사진 ${c.images.length}장` : '원본 이미지'));
 
+          const ansIndices = getCorrectChoiceIndices(c);
+          const ansSet = new Set(ansIndices);
+          const ansNumLabel = ansIndices.map(i => i + 1).join(', ');
           const chips = (c.choices || [])
             .map((ch, ci) => {
-              const isSel = c.answerChoiceIndex === ci || (c.answer && c.answer === ch);
+              const isSel = ansSet.has(ci);
               return `<button type="button" class="choice-chip ${isSel ? 'selected' : ''}" data-imgq-pidx="${idx}" data-imgq-cidx="${ci}">${isSel ? '✓ ' : ''}${ci + 1}. ${escapeHtml(ch)}</button>`;
             })
             .join('');
@@ -5138,7 +5215,7 @@
                       : `<span class="pill ${c._autoCropped ? 'pill-blue' : 'pill-amber'}">${c._autoCropped ? '임상 사진 자동 추출' : '텍스트 문항'}</span>`
                     }
                     ${!isFailed && c._ocrBadge ? `<span class="pill pill-green">${escapeHtml(c._ocrBadge)}</span>` : ''}
-                    ${!isFailed && c._colorDetected ? `<span class="pill pill-green">🔵 파란 정답(${c.answerChoiceIndex + 1}번) 감지</span>` : ''}
+                    ${!isFailed && c._colorDetected && ansIndices.length ? `<span class="pill pill-green">🔵 ${ansIndices.length > 1 ? '복수 정답' : '파란 정답'}(${ansNumLabel}번) 감지</span>` : (!isFailed && ansIndices.length > 1 ? `<span class="pill pill-blue">복수 정답 (${ansNumLabel}번)</span>` : '')}
                   </div>
                   <div class="row" style="gap: 4px;">
                     ${c._retryItem ? `<button type="button" class="btn ${isFailed ? 'btn-warning' : 'btn-ghost'} btn-sm" data-imgq-retry="${idx}" ${imgqOcrBusy ? 'disabled' : ''}>${isFailed ? '🔄 이 문항 다시 OCR' : '🔄 재인식'}</button>` : ''}
@@ -5279,7 +5356,7 @@
         studyIndex = 0;
         currentCard = null;
         isRevealed = false;
-        selectedMcqIdx = null;
+        selectedMcqIndices = [];
         currentGradeResult = null;
         renderStudyStage();
         return;
@@ -5290,7 +5367,7 @@
         studyIndex = studyQueue.length;
         currentCard = null;
         isRevealed = false;
-        selectedMcqIdx = null;
+        selectedMcqIndices = [];
         currentGradeResult = null;
         renderStudyStage();
         if (shouldScrollTop) window.scrollTo(0, 0);
@@ -5306,11 +5383,11 @@
       const saved = sessionResults.get(currentCard.id);
       if (saved) {
         isRevealed = saved.isRevealed;
-        selectedMcqIdx = saved.selectedMcqIdx;
+        selectedMcqIndices = Array.isArray(saved.selectedMcqIndices) ? [...saved.selectedMcqIndices] : [];
         currentGradeResult = saved.currentGradeResult;
       } else {
         isRevealed = false;
-        selectedMcqIdx = null;
+        selectedMcqIndices = [];
         currentGradeResult = null;
       }
 
@@ -5364,7 +5441,10 @@
       const hasImgs = imgs.length > 0;
       const activeImg = hasImgs ? imgs[Math.min(currentImgIdx, imgs.length - 1)] : null;
       const hasChoices = Array.isArray(currentCard.choices) && currentCard.choices.length > 0;
-      const correctIdx = hasChoices ? getCorrectChoiceIndex(currentCard) : -1;
+      const correctIndices = hasChoices ? getCorrectChoiceIndices(currentCard) : [];
+      const correctSet = new Set(correctIndices);
+      const pickedSet = new Set(selectedMcqIndices);
+      const isMultiAnswer = correctIndices.length >= 2;
       const hasPrev = studyIndex > 0;
       const hasNext = studyIndex < studyQueue.length - 1;
 
@@ -5391,23 +5471,26 @@
           </div>
         `;
 
+      const choiceTitleText = isMultiAnswer
+        ? `복수 정답 (${correctIndices.length}개 선택 시 즉시 채점 · 현재 ${selectedMcqIndices.length}/${correctIndices.length}개 선택)`
+        : `객관식 선지 (클릭 또는 1-${currentCard.choices.length} 키로 즉시 채점)`;
+
       const choicesHtml = showChoices
         ? `
           <div class="hint-panel">
-            <div class="hint-title">객관식 선지 (클릭 또는 1-${currentCard.choices.length} 키로 즉시 채점)</div>
+            <div class="hint-title">${choiceTitleText}</div>
             <div class="choice-list">
               ${currentCard.choices.map((ch, idx) => {
                 let cls = 'choice-item';
                 if (isRevealed) {
-                  const isCorrect = idx === correctIdx;
-                  if (isCorrect) cls += ' correct';
-                  else if (selectedMcqIdx === idx) cls += ' wrong';
-                } else if (selectedMcqIdx === idx) {
-                  cls += ' selected';
+                  if (correctSet.has(idx)) cls += ' correct';
+                  else if (pickedSet.has(idx)) cls += ' wrong';
+                } else if (isMultiAnswer && pickedSet.has(idx)) {
+                  cls += ' multi-picked';
                 }
                 return `
                   <button type="button" class="${cls}" onclick="selectStudyChoice(${idx})" ${isRevealed ? 'disabled style="cursor:default;opacity:1;"' : ''}>
-                    <span class="choice-num">${idx + 1}</span>
+                    <span class="choice-num">${!isRevealed && isMultiAnswer && pickedSet.has(idx) ? '✓' : idx + 1}</span>
                     <span>${escapeHtml(ch)}</span>
                   </button>
                 `;
@@ -5507,6 +5590,7 @@
             <div class="row">
               <span class="pill pill-blue">${escapeHtml(currentCard.deck || '기본 덱')}</span>
               ${currentCard.sourcePage ? `<span class="pill">p.${currentCard.sourcePage}</span>` : ''}
+              ${isMultiAnswer ? `<span class="pill pill-amber">복수 정답 (${correctIndices.length}개)</span>` : ''}
               ${isWrongCard(currentCard) ? `<span class="pill pill-red">오답 기록</span>` : ''}
             </div>
             <div class="row" style="gap: 8px;">
@@ -5581,21 +5665,62 @@
       clearAutoNextTimer();
       sessionResults.delete(currentCard.id);
       isRevealed = false;
-      selectedMcqIdx = null;
+      selectedMcqIndices = [];
       currentGradeResult = null;
       renderStudyStage();
     };
 
     window.selectStudyChoice = async (idx) => {
       if (!currentCard || isRevealed) return;
-      selectedMcqIdx = idx;
+      const correctIndices = getCorrectChoiceIndices(currentCard);
+
+      if (correctIndices.length >= 2) {
+        // Multi-answer mode: toggle pick until exact required count is selected, then auto-grade!
+        const pos = selectedMcqIndices.indexOf(idx);
+        if (pos >= 0) {
+          selectedMcqIndices.splice(pos, 1);
+          renderStudyStage();
+          return;
+        }
+        selectedMcqIndices = normalizeChoiceIndices([...selectedMcqIndices, idx], currentCard.choices.length);
+        if (selectedMcqIndices.length < correctIndices.length) {
+          renderStudyStage();
+          return;
+        }
+        isRevealed = true;
+        const isCorrect =
+          selectedMcqIndices.length === correctIndices.length &&
+          selectedMcqIndices.every((v, i) => v === correctIndices[i]);
+        currentGradeResult = isCorrect ? 'correct' : 'wrong';
+        sessionResults.set(currentCard.id, {
+          isRevealed: true,
+          selectedMcqIndices: [...selectedMcqIndices],
+          currentGradeResult
+        });
+        const shouldAutoNext = isCorrect && document.getElementById('autoNextToggle').checked;
+        if (shouldAutoNext) {
+          autoNextTimer = setTimeout(() => {
+            autoNextTimer = null;
+            window.advanceToNextCard();
+          }, 600);
+        }
+        renderStudyStage();
+        await saveCardResult(currentCard, isCorrect);
+        return;
+      }
+
+      // Single-answer (or ungraded) mode: immediate reveal & grade on 1 click
+      selectedMcqIndices = [idx];
       isRevealed = true;
 
-      const correctIdx = getCorrectChoiceIndex(currentCard);
-      if (correctIdx >= 0) {
-        const isCorrect = idx === correctIdx;
+      if (correctIndices.length === 1) {
+        const isCorrect = idx === correctIndices[0];
         currentGradeResult = isCorrect ? 'correct' : 'wrong';
-        sessionResults.set(currentCard.id, { isRevealed: true, selectedMcqIdx: idx, currentGradeResult });
+        sessionResults.set(currentCard.id, {
+          isRevealed: true,
+          selectedMcqIndices: [idx],
+          currentGradeResult
+        });
         const shouldAutoNext = isCorrect && document.getElementById('autoNextToggle').checked;
         if (shouldAutoNext) {
           autoNextTimer = setTimeout(() => {
@@ -5616,7 +5741,7 @@
       clearAutoNextTimer();
       sessionResults.set(currentCard.id, {
         isRevealed: true,
-        selectedMcqIdx,
+        selectedMcqIndices: [...selectedMcqIndices],
         currentGradeResult: isCorrect ? 'correct' : 'wrong'
       });
       await saveCardResult(currentCard, isCorrect);
@@ -5627,14 +5752,14 @@
        9. QUICK COPY-PASTE TAB LOGIC
     ============================================================ */
     let currentPasteChoices = [];
-    let currentPasteAnswerIdx = -1;
+    let currentPasteAnswerIndices = [];
 
     function updatePasteParser() {
       const raw = document.getElementById('pasteRawText').value;
       const parsed = parseQuestionText(raw);
       document.getElementById('parsedStemInput').value = parsed.stem;
       currentPasteChoices = parsed.choices;
-      currentPasteAnswerIdx = -1;
+      currentPasteAnswerIndices = [];
 
       if (parsed.detectedDisease && !document.getElementById('parsedAnswerInput').value.trim()) {
         document.getElementById('parsedAnswerInput').value = parsed.detectedDisease;
@@ -5649,18 +5774,22 @@
         wrap.innerHTML = `<span style="font-size: 0.82rem; color: var(--text-muted);">선지가 감지되지 않았습니다 (①-⑤, 1)-5), 1.-5. 형식 자동 인식).</span>`;
         return;
       }
+      const selSet = new Set(currentPasteAnswerIndices);
       wrap.innerHTML = currentPasteChoices
-        .map((ch, idx) => `
-          <button type="button" class="choice-chip ${currentPasteAnswerIdx === idx ? 'selected' : ''}" onclick="pickPasteChoice(${idx})">
-            ${idx + 1}. ${escapeHtml(ch)}
-          </button>
-        `)
+        .map((ch, idx) => {
+          const isSel = selSet.has(idx);
+          return `
+            <button type="button" class="choice-chip ${isSel ? 'selected' : ''}" onclick="pickPasteChoice(${idx})">
+              ${isSel ? '✓ ' : ''}${idx + 1}. ${escapeHtml(ch)}
+            </button>
+          `;
+        })
         .join('');
     }
 
     window.pickPasteChoice = (idx) => {
-      currentPasteAnswerIdx = idx;
-      document.getElementById('parsedAnswerInput').value = currentPasteChoices[idx];
+      currentPasteAnswerIndices = toggleAnswerIndex(currentPasteAnswerIndices, idx, currentPasteChoices.length);
+      document.getElementById('parsedAnswerInput').value = formatAnswerFromIndices(currentPasteChoices, currentPasteAnswerIndices);
       renderPasteChips();
     };
 
@@ -5697,7 +5826,8 @@
         stem,
         choices: [...currentPasteChoices],
         answer,
-        answerChoiceIndex: currentPasteAnswerIdx,
+        answerChoiceIndex: currentPasteAnswerIndices.length ? currentPasteAnswerIndices[0] : -1,
+        answerChoiceIndices: [...currentPasteAnswerIndices],
         explanation,
         images: [...pasteImages]
       });
@@ -5712,7 +5842,7 @@
       document.getElementById('parsedAnswerInput').value = '';
       document.getElementById('parsedExplainInput').value = '';
       currentPasteChoices = [];
-      currentPasteAnswerIdx = -1;
+      currentPasteAnswerIndices = [];
       pasteImages = [];
       renderPasteChips();
       renderPasteGallery();
@@ -5752,10 +5882,12 @@
       container.innerHTML = list
         .map(c => {
           const thumb = (c.images && c.images[0]) || c.pageImage;
+          const ansIndices = getCorrectChoiceIndices(c);
+          const ansSet = new Set(ansIndices);
           const chips = (c.choices || [])
             .map((ch, ci) => {
-              const sel = c.answerChoiceIndex === ci || (c.answer && c.answer === ch);
-              return `<button type="button" class="choice-chip ${sel ? 'selected' : ''}" onclick="quickSetAnswer('${c.id}', ${ci})">${ci + 1}. ${escapeHtml(ch)}</button>`;
+              const sel = ansSet.has(ci);
+              return `<button type="button" class="choice-chip ${sel ? 'selected' : ''}" onclick="quickSetAnswer('${c.id}', ${ci})">${sel ? '✓ ' : ''}${ci + 1}. ${escapeHtml(ch)}</button>`;
             })
             .join('');
 
@@ -5805,12 +5937,18 @@
     window.quickSetAnswer = async (cardId, choiceIdx) => {
       const c = allCards.find(x => x.id === cardId);
       if (!c) return;
-      c.answer = c.choices[choiceIdx] || '';
-      c.answerChoiceIndex = choiceIdx;
+      const curIndices = getCorrectChoiceIndices(c);
+      const nextIndices = toggleAnswerIndex(curIndices, choiceIdx, (c.choices || []).length);
+      c.answerChoiceIndices = nextIndices;
+      c.answerChoiceIndex = nextIndices.length ? nextIndices[0] : -1;
+      c.answer = formatAnswerFromIndices(c.choices || [], nextIndices);
       c.updatedAt = Date.now();
       await dbPutCard(c);
       refreshAllUI();
-      showToast('병명이 지정되었습니다.', 'success');
+      const msg = nextIndices.length > 1
+        ? `복수 정답(${nextIndices.map(i => i + 1).join(', ')}번)이 지정되었습니다.`
+        : (nextIndices.length === 1 ? `${nextIndices[0] + 1}번이 정답으로 지정되었습니다.` : '정답 선택이 해제되었습니다.');
+      showToast(msg, 'success');
     };
 
     window.inlineUpdateAnswer = async (cardId, val) => {
@@ -5845,7 +5983,7 @@
       document.getElementById('editChoices').value = (c.choices || []).join('\n');
       editImages = [...(c.images || [])];
       editPageImage = c.pageImage || null;
-      editAnswerChoiceIndex = typeof c.answerChoiceIndex === 'number' ? c.answerChoiceIndex : -1;
+      editAnswerChoiceIndices = getCorrectChoiceIndices(c);
 
       document.getElementById('editCropSlideBtn').style.display = editPageImage ? 'inline-flex' : 'none';
       renderEditGallery();
@@ -5858,10 +5996,11 @@
         .split('\n')
         .map(s => s.trim())
         .filter(Boolean);
-      const ans = document.getElementById('editAnswer').value.trim();
+      editAnswerChoiceIndices = normalizeChoiceIndices(editAnswerChoiceIndices, lines.length);
+      const selSet = new Set(editAnswerChoiceIndices);
       document.getElementById('editChoiceChips').innerHTML = lines
         .map((ch, i) => {
-          const isSel = editAnswerChoiceIndex === i || (editAnswerChoiceIndex < 0 && ans === ch);
+          const isSel = selSet.has(i);
           return `
             <button type="button" class="choice-chip ${isSel ? 'selected' : ''}" onclick="pickEditChoice(${i})">
               ${isSel ? '✓ ' : ''}${i + 1}. ${escapeHtml(ch)}
@@ -5876,10 +6015,8 @@
         .split('\n')
         .map(s => s.trim())
         .filter(Boolean);
-      editAnswerChoiceIndex = i;
-      if (lines[i] && !document.getElementById('editAnswer').value.trim()) {
-        document.getElementById('editAnswer').value = lines[i];
-      }
+      editAnswerChoiceIndices = toggleAnswerIndex(editAnswerChoiceIndices, i, lines.length);
+      document.getElementById('editAnswer').value = formatAnswerFromIndices(lines, editAnswerChoiceIndices);
       renderEditChoiceChips();
     };
 
@@ -6650,8 +6787,11 @@
         if (chip) {
           const pi = parseInt(chip.dataset.imgqPidx, 10);
           const ci = parseInt(chip.dataset.imgqCidx, 10);
-          imgqPreviewCards[pi].answer = imgqPreviewCards[pi].choices[ci];
-          imgqPreviewCards[pi].answerChoiceIndex = ci;
+          const card = imgqPreviewCards[pi];
+          const nextIndices = toggleAnswerIndex(getCorrectChoiceIndices(card), ci, (card.choices || []).length);
+          card.answerChoiceIndices = nextIndices;
+          card.answerChoiceIndex = nextIndices.length ? nextIndices[0] : -1;
+          card.answer = formatAnswerFromIndices(card.choices || [], nextIndices);
           renderImgqPreview();
           return;
         }
@@ -6772,8 +6912,11 @@
         if (chip) {
           const pi = parseInt(chip.dataset.pidx, 10);
           const ci = parseInt(chip.dataset.cidx, 10);
-          parsedPreviewCards[pi].answer = parsedPreviewCards[pi].choices[ci];
-          parsedPreviewCards[pi].answerChoiceIndex = ci;
+          const card = parsedPreviewCards[pi];
+          const nextIndices = toggleAnswerIndex(getCorrectChoiceIndices(card), ci, (card.choices || []).length);
+          card.answerChoiceIndices = nextIndices;
+          card.answerChoiceIndex = nextIndices.length ? nextIndices[0] : -1;
+          card.answer = formatAnswerFromIndices(card.choices || [], nextIndices);
           renderPdfPreview();
           return;
         }
@@ -6834,7 +6977,7 @@
         document.getElementById('parsedAnswerInput').value = '';
         document.getElementById('parsedExplainInput').value = '';
         currentPasteChoices = [];
-        currentPasteAnswerIdx = -1;
+        currentPasteAnswerIndices = [];
         pasteImages = [];
         renderPasteChips();
         renderPasteGallery();
@@ -6949,8 +7092,15 @@
           .split('\n')
           .map(s => s.trim())
           .filter(Boolean);
-        const exactIdx = c.choices.findIndex(ch => ch === c.answer);
-        c.answerChoiceIndex = exactIdx >= 0 ? exactIdx : (editAnswerChoiceIndex >= 0 && editAnswerChoiceIndex < c.choices.length ? editAnswerChoiceIndex : -1);
+        const validIndices = normalizeChoiceIndices(editAnswerChoiceIndices, c.choices.length);
+        if (validIndices.length) {
+          c.answerChoiceIndices = validIndices;
+          c.answerChoiceIndex = validIndices[0];
+        } else {
+          const exactIdx = c.choices.findIndex(ch => ch === c.answer);
+          c.answerChoiceIndices = exactIdx >= 0 ? [exactIdx] : [];
+          c.answerChoiceIndex = exactIdx >= 0 ? exactIdx : -1;
+        }
         c.images = [...editImages];
         c.updatedAt = Date.now();
 
