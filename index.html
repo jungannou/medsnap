@@ -1026,7 +1026,27 @@
       font-size: 0.9rem;
       font-weight: 600;
       max-width: 340px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
       animation: fadeIn 0.2s ease;
+    }
+    .toast-action {
+      border: 1px solid var(--primary);
+      background: var(--primary-soft);
+      color: var(--primary);
+      padding: 4px 9px;
+      border-radius: 7px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      cursor: pointer;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .toast-action:hover {
+      background: var(--primary);
+      color: #fff;
     }
     .toast.success { border-left-color: var(--success); }
     .toast.error { border-left-color: var(--danger); }
@@ -1927,12 +1947,27 @@
         .replace(/'/g, '&#39;');
     }
 
-    function showToast(msg, type = 'info') {
+    function showToast(msg, type = 'info', opts = null) {
       const el = document.createElement('div');
       el.className = `toast ${type}`;
-      el.textContent = msg;
+      const txt = document.createElement('span');
+      txt.textContent = msg;
+      el.appendChild(txt);
+      let timer = null;
+      if (opts && opts.actionLabel && typeof opts.onAction === 'function') {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'toast-action';
+        btn.textContent = opts.actionLabel;
+        btn.addEventListener('click', () => {
+          if (timer) clearTimeout(timer);
+          el.remove();
+          opts.onAction();
+        });
+        el.appendChild(btn);
+      }
       document.getElementById('toastContainer').appendChild(el);
-      setTimeout(() => el.remove(), 3200);
+      timer = setTimeout(() => el.remove(), (opts && opts.duration) ? opts.duration : 3200);
     }
 
     function compressImageDataUrl(dataUrl, maxDim = 1150, quality = 0.84) {
@@ -5961,11 +5996,24 @@
     };
 
     window.deleteCardById = async (cardId) => {
-      if (!confirm('이 카드를 삭제할까요?')) return;
-      allCards = allCards.filter(x => x.id !== cardId);
+      const idx = allCards.findIndex(x => x.id === cardId);
+      if (idx < 0) return;
+      const deletedCard = allCards[idx];
+      allCards.splice(idx, 1);
       await dbDeleteCard(cardId);
       refreshAllUI();
-      showToast('카드가 삭제되었습니다.');
+      showToast('카드가 삭제되었습니다.', 'info', {
+        actionLabel: '되돌리기',
+        duration: 4500,
+        onAction: async () => {
+          if (!allCards.some(x => x.id === deletedCard.id)) {
+            allCards.splice(Math.min(idx, allCards.length), 0, deletedCard);
+            await dbPutCard(deletedCard);
+            refreshAllUI();
+            showToast('삭제된 카드를 복구했습니다.', 'success');
+          }
+        }
+      });
     };
 
     /* ============================================================
@@ -7115,8 +7163,10 @@
       });
       document.getElementById('editDeleteBtn').addEventListener('click', async () => {
         const id = document.getElementById('editCardId').value;
-        if (!confirm('이 카드를 삭제할까요?')) return;
-        allCards = allCards.filter(x => x.id !== id);
+        const idx = allCards.findIndex(x => x.id === id);
+        if (idx < 0) return;
+        const deletedCard = allCards[idx];
+        allCards.splice(idx, 1);
         await dbDeleteCard(id);
         closeEditModal();
         refreshAllUI();
@@ -7126,7 +7176,18 @@
           if (studyIndex >= studyQueue.length) studyIndex = Math.max(0, studyQueue.length - 1);
           loadStudyCardAt(studyIndex);
         }
-        showToast('카드가 삭제되었습니다.');
+        showToast('카드가 삭제되었습니다.', 'info', {
+          actionLabel: '되돌리기',
+          duration: 4500,
+          onAction: async () => {
+            if (!allCards.some(x => x.id === deletedCard.id)) {
+              allCards.splice(Math.min(idx, allCards.length), 0, deletedCard);
+              await dbPutCard(deletedCard);
+              refreshAllUI();
+              showToast('삭제된 카드를 복구했습니다.', 'success');
+            }
+          }
+        });
       });
 
       // GitHub Cloud Sync Actions
