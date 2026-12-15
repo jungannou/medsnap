@@ -493,6 +493,237 @@
       font-weight: 800;
     }
 
+    /* Photo Choice Grid (Study View) */
+    .choice-list.photo-choice-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 9px;
+      margin-top: 6px;
+    }
+    @media (max-width: 720px) {
+      .choice-list.photo-choice-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    .photo-choice-card {
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      border-radius: 10px;
+      border: 2px solid var(--border);
+      background: var(--bg-elev);
+      overflow: hidden;
+      cursor: pointer;
+      transition: border-color 0.15s ease, transform 0.12s ease, box-shadow 0.15s ease;
+      text-align: left;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .photo-choice-card:hover:not(.revealed) {
+      border-color: var(--primary);
+      transform: translateY(-1px);
+    }
+    .photo-choice-card.multi-picked {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 2px var(--primary-soft);
+    }
+    .photo-choice-card.multi-picked .choice-num {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+    .photo-choice-card.correct {
+      border-color: var(--success);
+      background: var(--success-soft);
+      box-shadow: 0 0 0 2px var(--success-soft);
+    }
+    .photo-choice-card.correct .choice-num {
+      background: var(--success);
+      border-color: var(--success);
+      color: #fff;
+    }
+    .photo-choice-card.wrong {
+      border-color: var(--danger);
+      background: var(--danger-soft);
+      box-shadow: 0 0 0 2px var(--danger-soft);
+    }
+    .photo-choice-card.wrong .choice-num {
+      background: var(--danger);
+      border-color: var(--danger);
+      color: #fff;
+    }
+    .photo-choice-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 6px 8px;
+      background: var(--bg-soft);
+      border-bottom: 1px solid var(--border);
+    }
+    .photo-choice-card.correct .photo-choice-head {
+      background: var(--success-soft);
+      border-bottom-color: rgba(16, 185, 129, 0.35);
+    }
+    .photo-choice-card.wrong .photo-choice-head {
+      background: var(--danger-soft);
+      border-bottom-color: rgba(239, 68, 68, 0.35);
+    }
+    .photo-choice-media {
+      background: #050811;
+      height: 165px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      padding: 4px;
+    }
+    .photo-choice-media img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+    .photo-choice-caption {
+      padding: 6px 8px;
+      font-size: 0.83rem;
+      line-height: 1.35;
+      color: var(--text);
+      word-break: keep-all;
+    }
+    .photo-choice-zoom {
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      color: var(--text-muted);
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      display: grid;
+      place-items: center;
+      font-size: 0.75rem;
+      cursor: zoom-in;
+      flex-shrink: 0;
+    }
+    .photo-choice-zoom:hover {
+      border-color: var(--primary);
+      color: var(--primary);
+    }
+
+    /* Choice Image Editor Grid (Preview / Edit Modal / Quick Paste) */
+    .choice-img-editor-grid {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+      gap: 7px;
+      margin-top: 8px;
+    }
+    @media (max-width: 780px) {
+      .choice-img-editor-grid {
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+      }
+    }
+    @media (max-width: 480px) {
+      .choice-img-editor-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+    .choice-img-slot {
+      border: 1.5px solid var(--border);
+      border-radius: 9px;
+      background: var(--bg-elev);
+      padding: 5px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      transition: border-color 0.14s ease, box-shadow 0.14s ease;
+    }
+    .choice-img-slot.paste-active {
+      border-color: var(--primary);
+      box-shadow: 0 0 0 2px var(--primary-soft);
+    }
+    .choice-img-slot.is-answer {
+      border-color: var(--success);
+      background: var(--success-soft);
+    }
+    .choice-img-slot-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+    }
+    .choice-slot-ans-btn {
+      border: 1px solid var(--border);
+      background: var(--bg-soft);
+      color: var(--text);
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 2px 6px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+    .choice-slot-ans-btn.selected {
+      background: var(--success);
+      border-color: var(--success);
+      color: #fff;
+    }
+    .choice-img-slot-box {
+      position: relative;
+      height: 76px;
+      border-radius: 6px;
+      background: #050811;
+      border: 1px dashed var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      cursor: pointer;
+      font-size: 0.72rem;
+      color: var(--text-muted);
+      text-align: center;
+      padding: 3px;
+    }
+    .choice-img-slot-box.has-img {
+      border-style: solid;
+    }
+    .choice-img-slot-box img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+    }
+    .choice-img-slot-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 3px;
+    }
+    .choice-slot-mini-btn {
+      flex: 1;
+      border: 1px solid var(--border);
+      background: var(--bg-soft);
+      color: var(--text);
+      border-radius: 5px;
+      padding: 2px 3px;
+      font-size: 0.72rem;
+      cursor: pointer;
+      line-height: 1.3;
+    }
+    .choice-slot-mini-btn:hover {
+      border-color: var(--primary);
+      color: var(--primary);
+    }
+    .choice-chip.has-thumb {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 8px 3px 4px;
+    }
+    .choice-chip-thumb {
+      width: 24px;
+      height: 20px;
+      object-fit: cover;
+      border-radius: 4px;
+      background: #000;
+    }
+
     .answer-box {
       margin-top: 10px;
       padding: 12px 14px;
@@ -1378,7 +1609,7 @@
                 <button class="btn btn-success" id="btnSaveImgqParsed">선택한 카드 덱에 저장</button>
               </div>
             </div>
-            <div class="card-grid" id="imgqPreviewList"></div>
+            <input type="file" id="imgqChoicePhotoInput" accept="image/*" multiple style="display: none;" /><div class="card-grid" id="imgqPreviewList"></div>
           </div>
         </div>
       </div>
@@ -1423,10 +1654,19 @@
               </div>
 
               <div class="mb-2">
-                <label class="label">자동 분류된 선지 (클릭하여 정답 지정 · 복수 선택 가능)</label>
-                <div class="chip-wrap" id="parsedChoiceChips">
-                  <span style="font-size: 0.82rem; color: var(--text-muted);">왼쪽에 문제를 붙여넣으면 선지가 여기에 표시됩니다.</span>
+                <div class="row-between mb-1">
+                  <label class="label" style="margin-bottom: 0;">자동 분류된 선지 (클릭하여 정답 지정 · 복수 선택 가능)</label>
+                  <div class="row" style="gap: 5px;">
+                    <button type="button" class="btn btn-sm" id="btnPasteInitPhotoChoices">🖼️ 사진 선지 5칸</button>
+                    <button type="button" class="btn btn-sm" id="btnPasteBulkChoicePhotos">📁 일괄 선택</button>
+                    <button type="button" class="btn btn-sm" id="btnPasteMoveToChoices" style="display: none;">📸 첨부→선지</button>
+                    <input type="file" id="pasteChoicePhotoInput" accept="image/*" multiple style="display: none;" />
+                  </div>
                 </div>
+                <div class="chip-wrap" id="parsedChoiceChips">
+                  <span style="font-size: 0.82rem; color: var(--text-muted);">왼쪽에 문제를 붙여넣거나 위 "사진 선지 5칸"으로 사진 선지를 등록하세요.</span>
+                </div>
+                <div id="pasteChoiceImagesWrap"></div>
               </div>
 
               <div class="mb-2">
@@ -1658,9 +1898,21 @@
             <label class="label">선지 (줄바꿈으로 구분)</label>
             <textarea id="editChoices" class="textarea" style="min-height: 115px;"></textarea>
           </div>
-          <div>
+          <div class="mb-2">
             <label class="label">선지 클릭 정답 지정 (복수 정답 선택 가능)</label>
             <div class="chip-wrap" id="editChoiceChips"></div>
+          </div>
+          <div>
+            <div class="row-between mb-1">
+              <label class="label" style="margin-bottom: 0;">🖼️ 사진 선지 (1-5번 · 슬롯 클릭 후 Ctrl+V)</label>
+              <div class="row" style="gap: 4px;">
+                <button type="button" class="btn btn-sm" id="btnEditInitPhotoChoices">+ 5칸</button>
+                <button type="button" class="btn btn-sm" id="btnEditBulkChoicePhotos">📁 일괄</button>
+                <button type="button" class="btn btn-sm" id="btnEditMoveToChoices" style="display: none;">📸 첨부→선지</button>
+                <input type="file" id="editChoicePhotoInput" accept="image/*" multiple style="display: none;" />
+              </div>
+            </div>
+            <div id="editChoiceImagesWrap"></div>
           </div>
         </div>
         <div>
@@ -1825,8 +2077,15 @@
 
     // Edit modal state
     let editImages = [];
+    let editChoiceImages = [];
+    let editActiveChoicePasteSlot = -1;
+    let editPendingChoiceUploadSlot = -1;
     let editPageImage = null;
     let editAnswerChoiceIndices = [];
+
+    // Preview photo-choice active paste/upload target
+    let imgqActivePasteTarget = null; // { cardIdx, choiceIdx }
+    let imgqPendingUploadTarget = null; // { cardIdx, choiceIdx }
 
     // Cropper state
     let cropCallback = null;
@@ -2023,10 +2282,48 @@
       return Array.from(set).sort((a, b) => a - b);
     }
 
-    function formatAnswerFromIndices(choices, indices) {
-      const list = normalizeChoiceIndices(indices, Array.isArray(choices) ? choices.length : undefined);
+    function getChoiceCount(card) {
+      if (!card) return 0;
+      const tLen = Array.isArray(card.choices) ? card.choices.length : 0;
+      const iLen = Array.isArray(card.choiceImages) ? card.choiceImages.length : 0;
+      return Math.max(tLen, iLen);
+    }
+
+    function hasChoiceImages(card) {
+      return Boolean(card && Array.isArray(card.choiceImages) && card.choiceImages.some(Boolean));
+    }
+
+    function normalizeChoiceData(choices, choiceImages) {
+      const rawT = Array.isArray(choices) ? choices.map(x => String(x || '').trim()) : [];
+      const rawI = Array.isArray(choiceImages) ? choiceImages.map(x => (x ? String(x) : null)) : [];
+      const hasImgs = rawI.some(Boolean);
+      if (!hasImgs) {
+        return { choices: rawT.filter(Boolean), choiceImages: [] };
+      }
+      let len = Math.max(rawT.length, rawI.length);
+      while (len > 0 && !rawT[len - 1] && !rawI[len - 1]) len--;
+      const outT = [];
+      const outI = [];
+      for (let i = 0; i < len; i++) {
+        outT.push(rawT[i] || '');
+        outI.push(rawI[i] || null);
+      }
+      return { choices: outT, choiceImages: outI };
+    }
+
+    function formatAnswerFromIndices(choices, indices, choiceImages) {
+      const maxLen = Math.max(
+        Array.isArray(choices) ? choices.length : 0,
+        Array.isArray(choiceImages) ? choiceImages.length : 0
+      );
+      const list = normalizeChoiceIndices(indices, maxLen || undefined);
       if (!list.length) return '';
-      return list.map(i => `${i + 1}번: ${choices[i] || ''}`).join(' / ');
+      return list.map(i => {
+        const txt = Array.isArray(choices) ? String(choices[i] || '').trim() : '';
+        if (txt) return `${i + 1}번: ${txt}`;
+        const hasImg = Array.isArray(choiceImages) && Boolean(choiceImages[i]);
+        return hasImg ? `${i + 1}번 사진` : `${i + 1}번`;
+      }).join(' / ');
     }
 
     function toggleAnswerIndex(indices, idx, maxLen) {
@@ -2038,8 +2335,9 @@
     }
 
     function createEmptyCard(partial = {}) {
-      const choices = Array.isArray(partial.choices) ? partial.choices : [];
-      let answerChoiceIndices = normalizeChoiceIndices(partial.answerChoiceIndices, choices.length || 99);
+      const norm = normalizeChoiceData(partial.choices, partial.choiceImages);
+      const choiceCount = Math.max(norm.choices.length, norm.choiceImages.length);
+      let answerChoiceIndices = normalizeChoiceIndices(partial.answerChoiceIndices, choiceCount || 99);
       if (!answerChoiceIndices.length && typeof partial.answerChoiceIndex === 'number' && partial.answerChoiceIndex >= 0) {
         answerChoiceIndices = [partial.answerChoiceIndex];
       }
@@ -2047,7 +2345,8 @@
         id: uid(),
         deck: partial.deck || '기본 덱',
         stem: partial.stem || '',
-        choices,
+        choices: norm.choices,
+        choiceImages: norm.choiceImages,
         answer: partial.answer || '',
         answerChoiceIndex: answerChoiceIndices.length ? answerChoiceIndices[0] : -1,
         answerChoiceIndices,
@@ -2069,15 +2368,15 @@
     }
 
     /* ============================================================
-       4. SIMPLE PASS / FAIL GRADING ENGINE (맞음 / 틀림 · 복수 정답 지원)
+       4. SIMPLE PASS / FAIL GRADING ENGINE (맞음 / 틀림 · 복수 정답 · 사진 선지 지원)
     ============================================================ */
     function isWrongCard(card) {
       return Boolean(card && card.srs && (card.srs.lastRated === 1 || card.srs.lastRated === 2));
     }
 
     function getCorrectChoiceIndices(card) {
-      if (!card || !Array.isArray(card.choices) || !card.choices.length) return [];
-      const len = card.choices.length;
+      const len = getChoiceCount(card);
+      if (!card || !len) return [];
 
       if (Array.isArray(card.answerChoiceIndices) && card.answerChoiceIndices.length) {
         const valid = normalizeChoiceIndices(card.answerChoiceIndices, len);
@@ -2103,13 +2402,17 @@
       const validRepeated = normalizeChoiceIndices(repeatedNums, len);
       if (validRepeated.length) return validRepeated;
 
+      const choicesArr = Array.isArray(card.choices) ? card.choices : [];
       const ansLow = ans.toLowerCase();
-      const exact = card.choices.findIndex(ch => String(ch || '').trim().toLowerCase() === ansLow);
+      const exact = choicesArr.findIndex(ch => {
+        const cLow = String(ch || '').trim().toLowerCase();
+        return cLow.length > 0 && cLow === ansLow;
+      });
       if (exact >= 0) return [exact];
       if (ansLow.length >= 2) {
-        const sub = card.choices.findIndex(ch => {
+        const sub = choicesArr.findIndex(ch => {
           const cLow = String(ch || '').trim().toLowerCase();
-          return cLow.includes(ansLow) || (cLow.length >= 2 && ansLow.includes(cLow));
+          return cLow.length >= 2 && (cLow.includes(ansLow) || ansLow.includes(cLow));
         });
         if (sub >= 0) return [sub];
       }
@@ -3775,21 +4078,106 @@
       throw lastErr || new Error('Gemini API 호출에 실패했습니다.');
     }
 
+    function detectBlueAroundChoiceBoxes(canvas, bg, choiceBoxes) {
+      if (!canvas || !Array.isArray(choiceBoxes) || choiceBoxes.length < 2) return [];
+      const W = canvas.width;
+      const H = canvas.height;
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      const data = ctx.getImageData(0, 0, W, H).data;
+      const bgR = bg?.[0] ?? 255;
+      const bgG = bg?.[1] ?? 255;
+      const bgB = bg?.[2] ?? 255;
+      const bgLum = 0.299 * bgR + 0.587 * bgG + 0.114 * bgB;
+
+      // Build mask of photo interiors so blue colors inside the clinical photos are excluded
+      const insidePhoto = new Uint8Array(W * H);
+      for (const b of choiceBoxes) {
+        const ix0 = Math.max(0, Math.floor(b.x0) + 3);
+        const iy0 = Math.max(0, Math.floor(b.y0) + 3);
+        const ix1 = Math.min(W, Math.ceil(b.x1) - 3);
+        const iy1 = Math.min(H, Math.ceil(b.y1) - 3);
+        for (let y = iy0; y < iy1; y++) {
+          const off = y * W;
+          for (let x = ix0; x < ix1; x++) insidePhoto[off + x] = 1;
+        }
+      }
+
+      const stats = choiceBoxes.map((b) => {
+        const bw = Math.max(20, b.x1 - b.x0);
+        const bh = Math.max(20, b.y1 - b.y0);
+        // Scan a halo around each choice photo (left margin for ①/1), top/bottom for labels/borders)
+        const sx0 = Math.max(0, Math.floor(b.x0 - Math.min(72, bw * 0.32)));
+        const sy0 = Math.max(0, Math.floor(b.y0 - Math.min(48, bh * 0.25)));
+        const sx1 = Math.min(W, Math.ceil(b.x1 + Math.min(24, bw * 0.12)));
+        const sy1 = Math.min(H, Math.ceil(b.y1 + Math.min(48, bh * 0.25)));
+        let ink = 0;
+        let blue = 0;
+        for (let y = sy0; y < sy1; y++) {
+          const off = y * W;
+          for (let x = sx0; x < sx1; x++) {
+            if (insidePhoto[off + x]) continue;
+            const i = (off + x) * 4;
+            const r = data[i], g = data[i + 1], bl = data[i + 2];
+            if (Math.abs(r - bgR) > 26 || Math.abs(g - bgG) > 26 || Math.abs(bl - bgB) > 26) {
+              ink++;
+              const isBlue = bgLum > 140
+                ? (bl - r >= 18 && bl - g >= -12 && bl >= 55)
+                : (bl - r >= 22 && bl - g >= -12 && bl >= 85);
+              if (isBlue) blue++;
+            }
+          }
+        }
+        return { ink, blue, ratio: blue / Math.max(1, ink) };
+      });
+
+      const minR = Math.min(...stats.map(s => s.ratio));
+      const minBlue = Math.min(...stats.map(s => s.blue));
+      const winners = [];
+      for (let i = 0; i < stats.length; i++) {
+        const s = stats[i];
+        const strong = s.blue >= 14 && s.ratio >= 0.12 && (s.ratio - minR) >= 0.09;
+        const exclusive = s.blue >= 18 && minBlue <= 4 && s.ratio >= 0.04;
+        if (strong || exclusive) winners.push(i);
+      }
+      return (winners.length >= 1 && winners.length < choiceBoxes.length) ? winners : [];
+    }
+
+    function boxesOverlapRatio(a, b) {
+      const ix0 = Math.max(a.x0, b.x0);
+      const iy0 = Math.max(a.y0, b.y0);
+      const ix1 = Math.min(a.x1, b.x1);
+      const iy1 = Math.min(a.y1, b.y1);
+      const iw = Math.max(0, ix1 - ix0);
+      const ih = Math.max(0, iy1 - iy0);
+      const inter = iw * ih;
+      if (inter <= 0) return 0;
+      const areaA = Math.max(1, (a.x1 - a.x0) * (a.y1 - a.y0));
+      const areaB = Math.max(1, (b.x1 - b.x0) * (b.y1 - b.y0));
+      return inter / Math.min(areaA, areaB);
+    }
+
+    function isPlaceholderChoiceText(txt) {
+      const t = String(txt || '').trim();
+      if (!t) return true;
+      return /^(?:[1-5]|[①②③④⑤]|[A-Ea-e]|\([1-5]\)|사진\s*[1-5]?|그림\s*[1-5]?|이미지\s*[1-5]?|보기\s*[1-5]?)$/i.test(t);
+    }
+
     async function callGeminiVisionOcr(jpegDataUrl, cfg, options) {
       const base64Data = jpegDataUrl.includes(',') ? jpegDataUrl.split(',')[1] : jpegDataUrl;
       const detectColor = Boolean(options.detectColor);
 
       const prompt = [
         '당신은 대한민국 의과대학 객관식 기출문제 이미지를 정확히 전사하고 분류하는 OCR 도우미입니다.',
-        '첨부된 문제 이미지의 텍스트와 글씨 색상만 분석해 반드시 JSON으로만 출력하세요(해설·추론 금지).',
+        '첨부된 문제 이미지의 텍스트, 사진 영역, 글씨 색상만 분석해 반드시 JSON으로만 출력하세요(해설·추론 금지).',
         '규칙:',
         '1. stem과 choices는 이미지에 적힌 한글·영어·숫자·단위를 오타 없이 최대한 정확하게 옮기세요. 한 문장 내 어색한 줄바꿈은 공백으로 자연스럽게 연결하고 상단 출제자 워터마크는 제외하세요.',
         '2. choices 각 항목 앞의 1), ① 등 번호 기호는 제거하세요.',
         detectColor
-          ? '3. choice_colors 및 blue_choice_numbers (매우 중요 - 복수 정답 가능): 기출문제의 정답 선지(1개 또는 복수 정답 2개 이상)는 다른 검은색/회색 선지들과 달리 파란색(청색·남색·하늘색) 글씨로 표시되어 있습니다. 밑줄은 정답 표시가 아닙니다. 각 선지의 실제 글자 색상을 하나씩 확인해 choice_colors에 "black" 또는 "blue"로 기록하고, 파란색으로 쓰인 선지 번호(1-5)를 모두 오름차순으로 blue_choice_numbers 배열에 넣으세요(예: 1개면 [2], 복수 정답이면 [2, 4], 없으면 []).'
+          ? '3. choice_colors 및 blue_choice_numbers (매우 중요 - 복수 정답 가능): 기출문제의 정답 선지(1개 또는 복수 정답 2개 이상)는 다른 검은색/회색 선지들과 달리 파란색(청색·남색·하늘색) 글씨·번호·테두리로 표시되어 있습니다. 밑줄은 정답 표시가 아닙니다. 각 선지의 실제 색상을 하나씩 확인해 choice_colors에 "black" 또는 "blue"로 기록하고, 파란색으로 표시된 선지 번호(1-5)를 모두 오름차순으로 blue_choice_numbers 배열에 넣으세요(예: 1개면 [2], 복수 정답이면 [2, 4], 없으면 []).'
           : '3. choice_colors는 빈 배열 [], blue_choice_numbers는 빈 배열 []로 두세요.',
-        '4. choice_y_ranges: choices 배열과 같은 개수로, 각 선지 텍스트가 이미지 전체 높이(0-1000)에서 차지하는 [ymin, ymax] 정수 범위를 순서대로 적으세요.',
-        '5. photo_boxes: 이미지 안에 포함된 임상 사진, 내시경, 세극등, CT/MRI/X-ray, 조직사진, 도표의 바운딩 박스를 0-1000 정규화 정수 좌표 [ymin, xmin, ymax, xmax] 배열로 반환하세요(사진이 없으면 []).'
+        '4. choice_y_ranges: 텍스트 선지인 경우 choices 배열과 같은 개수로 각 선지 텍스트가 이미지 전체 높이(0-1000)에서 차지하는 [ymin, ymax] 정수 범위를 적으세요(사진 선지면 []).',
+        '5. photo_boxes: 발문(문제 지문)에 첨부된 임상 사진, 내시경, 세극등, CT/MRI/X-ray, 조직사진, 도표의 바운딩 박스를 0-1000 정규화 정수 좌표 [ymin, xmin, ymax, xmax] 배열로 반환하세요(없으면 []). 선지 자체가 사진인 경우 선지 사진은 여기 넣지 말고 6번 choice_photo_boxes에 넣으세요.',
+        '6. choice_photo_boxes (매우 중요 - 사진 선지 문제): 만약 1-5번 선지 각각이 개별 사진(예: 5개의 안저·피부·내시경·방사선·조직 사진이 1-5번 보기로 나열됨)으로 구성되어 있다면, 각 선지에 해당하는 사진 영역의 바운딩 박스 [ymin, xmin, ymax, xmax](0-1000 정수 좌표)를 선지 번호 1번부터 순서대로 choice_photo_boxes에 넣으세요. 텍스트가 없는 순수 사진 선지면 choices 배열은 선지 개수만큼 빈 문자열 ["","","","",""]로 두고, 사진 옆/아래에 짧은 설명이 있으면 choices에 적으세요. 일반 텍스트 선지 문제라면 choice_photo_boxes는 빈 배열 []로 두세요.'
       ].join('\n');
 
       const schema = {
@@ -3806,9 +4194,13 @@
           photo_boxes: {
             type: 'ARRAY',
             items: { type: 'ARRAY', items: { type: 'INTEGER' } }
+          },
+          choice_photo_boxes: {
+            type: 'ARRAY',
+            items: { type: 'ARRAY', items: { type: 'INTEGER' } }
           }
         },
-        required: ['stem', 'choices', 'blue_choice_numbers']
+        required: ['stem', 'choices', 'blue_choice_numbers', 'choice_photo_boxes']
       };
 
       return callGeminiJsonWithFallback(
@@ -4927,6 +5319,8 @@
 
             let stem = '';
             let choices = [];
+            let choiceImages = [];
+            let choicePhotoBoxes = [];
             let answer = '';
             let explanation = '';
             let answerChoiceIndices = [];
@@ -4945,21 +5339,93 @@
               });
 
               stem = String(g.stem || '').trim();
-              choices = Array.isArray(g.choices)
-                ? g.choices.map(x => cleanChoiceText(String(x || ''))).filter(Boolean)
+              const rawChoices = Array.isArray(g.choices)
+                ? g.choices.map(x => cleanChoiceText(String(x || '')))
                 : [];
 
-              // Fallback photo crop using Gemini bounding boxes, verified against text false-positives
+              const parseNormBox = (b) => {
+                if (!Array.isArray(b) || b.length !== 4) return null;
+                let [ymin, xmin, ymax, xmax] = b.map(Number);
+                if ([ymin, xmin, ymax, xmax].some(v => Number.isNaN(v))) return null;
+                if (ymin > ymax) [ymin, ymax] = [ymax, ymin];
+                if (xmin > xmax) [xmin, xmax] = [xmax, xmin];
+                const x0 = Math.max(0, Math.round((xmin / 1000) * cw));
+                const y0 = Math.max(0, Math.round((ymin / 1000) * ch));
+                const x1 = Math.min(cw, Math.round((xmax / 1000) * cw));
+                const y1 = Math.min(ch, Math.round((ymax / 1000) * ch));
+                if (x1 - x0 < 28 || y1 - y0 < 28) return null;
+                return { x0, y0, x1, y1 };
+              };
+
+              // Step 2a: Extract photo-based choices (e.g., 5 photos serving as choices 1-5)
+              if (Array.isArray(g.choice_photo_boxes) && g.choice_photo_boxes.length >= 2) {
+                const parsedChoiceBoxes = g.choice_photo_boxes.map(parseNormBox);
+                if (parsedChoiceBoxes.filter(Boolean).length >= 2) {
+                  choicePhotoBoxes = parsedChoiceBoxes;
+                }
+              }
+
+              // Fallback: if Gemini didn't fill choice_photo_boxes, but choices are empty/placeholders AND 4-5 distinct photos were detected
+              const nonPlaceholderChoices = rawChoices.filter(t => !isPlaceholderChoiceText(t));
+              if (!choicePhotoBoxes.length && nonPlaceholderChoices.length === 0) {
+                const gemPhotoBoxes = Array.isArray(g.photo_boxes)
+                  ? g.photo_boxes.map(parseNormBox).filter(b => b && isLikelyPhotoBox(workCanvas, bg, b))
+                  : [];
+                if (photoBoxes.length >= 4 && photoBoxes.length <= 5) {
+                  choicePhotoBoxes = [...photoBoxes];
+                } else if (gemPhotoBoxes.length >= 4 && gemPhotoBoxes.length <= 5) {
+                  choicePhotoBoxes = gemPhotoBoxes;
+                }
+              }
+
+              if (choicePhotoBoxes.length >= 2) {
+                // Crop each choice photo cleanly (compressed to max 720px so 5-photo cards stay nimble)
+                choiceImages = [];
+                for (let ci = 0; ci < choicePhotoBoxes.length; ci++) {
+                  const box = choicePhotoBoxes[ci];
+                  if (box) {
+                    const rawCrop = cropBoxFromCanvas(workCanvas, box);
+                    choiceImages.push(await compressImageDataUrl(rawCrop, 720, 0.84));
+                  } else {
+                    choiceImages.push(null);
+                  }
+                }
+
+                // Remove choice photos from stem extractedImages so they don't duplicate at the top!
+                const validCBoxes = choicePhotoBoxes.filter(Boolean);
+                if (photoBoxes.length > 0 && extractedImages.length === photoBoxes.length) {
+                  const keptBoxes = [];
+                  const keptImgs = [];
+                  for (let bi = 0; bi < photoBoxes.length; bi++) {
+                    const overlapsChoice = validCBoxes.some(cb => boxesOverlapRatio(photoBoxes[bi], cb) >= 0.30);
+                    if (!overlapsChoice) {
+                      keptBoxes.push(photoBoxes[bi]);
+                      keptImgs.push(extractedImages[bi]);
+                    }
+                  }
+                  photoBoxes = keptBoxes;
+                  extractedImages.length = 0;
+                  extractedImages.push(...keptImgs);
+                }
+
+                // Align text choices array with choiceImages length (clean placeholder labels like "1" or "사진 1")
+                const cLen = Math.max(choiceImages.length, rawChoices.length);
+                choices = [];
+                for (let ci = 0; ci < cLen; ci++) {
+                  const t = rawChoices[ci] || '';
+                  choices.push(choiceImages[ci] && isPlaceholderChoiceText(t) ? '' : t);
+                }
+              } else {
+                choices = rawChoices.filter(Boolean);
+              }
+
+              // Fallback stem photo crop using Gemini photo_boxes (excluding any boxes already used as choice photos)
               if (autoCrop && extractedImages.length === 0 && Array.isArray(g.photo_boxes) && g.photo_boxes.length > 0) {
+                const validCBoxes = choicePhotoBoxes.filter(Boolean);
                 for (const b of g.photo_boxes) {
-                  if (!Array.isArray(b) || b.length !== 4) continue;
-                  const [ymin, xmin, ymax, xmax] = b.map(Number);
-                  if ([ymin, xmin, ymax, xmax].some(v => Number.isNaN(v))) continue;
-                  const x0 = Math.max(0, Math.round((xmin / 1000) * cw));
-                  const y0 = Math.max(0, Math.round((ymin / 1000) * ch));
-                  const x1 = Math.min(cw, Math.round((xmax / 1000) * cw));
-                  const y1 = Math.min(ch, Math.round((ymax / 1000) * ch));
-                  const candBox = { x0, y0, x1, y1 };
+                  const candBox = parseNormBox(b);
+                  if (!candBox) continue;
+                  if (validCBoxes.some(cb => boxesOverlapRatio(candBox, cb) >= 0.30)) continue;
                   if (isLikelyPhotoBox(workCanvas, bg, candBox)) {
                     photoBoxes.push(candBox);
                     extractedImages.push(cropBoxFromCanvas(workCanvas, candBox));
@@ -4967,33 +5433,45 @@
                 }
               }
 
-              // Dual Blue Answer Choice Detection (supports 1 or multiple blue answers):
+              const totalChoicesCount = Math.max(choices.length, choiceImages.length);
+
+              // Dual Blue Answer Choice Detection (supports text choices AND photo choices, single OR multiple answers):
               let pixelBlueIndices = [];
-              if (detectColor && choices.length >= 2) {
-                const pixDet = detectBlueChoiceOnCanvas(workCanvas, bg, photoBoxes, choices.length, g.choice_y_ranges);
-                if (pixDet && Array.isArray(pixDet.choiceIndices) && pixDet.choiceIndices.length) {
-                  pixelBlueIndices = normalizeChoiceIndices(pixDet.choiceIndices, choices.length);
+              if (detectColor && totalChoicesCount >= 2) {
+                if (choicePhotoBoxes.filter(Boolean).length >= 2) {
+                  const validIdxMap = [];
+                  const validBoxesOnly = [];
+                  choicePhotoBoxes.forEach((b, ci) => {
+                    if (b) { validIdxMap.push(ci); validBoxesOnly.push(b); }
+                  });
+                  const hitLocal = detectBlueAroundChoiceBoxes(workCanvas, bg, validBoxesOnly);
+                  pixelBlueIndices = normalizeChoiceIndices(hitLocal.map(k => validIdxMap[k]), totalChoicesCount);
+                } else {
+                  const pixDet = detectBlueChoiceOnCanvas(workCanvas, bg, photoBoxes, totalChoicesCount, g.choice_y_ranges);
+                  if (pixDet && Array.isArray(pixDet.choiceIndices) && pixDet.choiceIndices.length) {
+                    pixelBlueIndices = normalizeChoiceIndices(pixDet.choiceIndices, totalChoicesCount);
+                  }
                 }
               }
 
               let aiBlueIndices = [];
-              if (detectColor && choices.length >= 2) {
+              if (detectColor && totalChoicesCount >= 2) {
                 if (Array.isArray(g.blue_choice_numbers) && g.blue_choice_numbers.length) {
                   aiBlueIndices = normalizeChoiceIndices(
                     g.blue_choice_numbers.map(n => parseInt(n, 10) - 1),
-                    choices.length
+                    totalChoicesCount
                   );
-                } else if (Array.isArray(g.choice_colors) && g.choice_colors.length === choices.length) {
+                } else if (Array.isArray(g.choice_colors) && g.choice_colors.length === totalChoicesCount) {
                   const blueIndices = [];
                   g.choice_colors.forEach((col, ci) => {
                     if (/blue|cyan|navy|파란|파랑|청색/i.test(String(col || ''))) blueIndices.push(ci);
                   });
-                  if (blueIndices.length >= 1 && blueIndices.length < choices.length) {
-                    aiBlueIndices = normalizeChoiceIndices(blueIndices, choices.length);
+                  if (blueIndices.length >= 1 && blueIndices.length < totalChoicesCount) {
+                    aiBlueIndices = normalizeChoiceIndices(blueIndices, totalChoicesCount);
                   }
                 } else {
                   const bNum = parseInt(g.blue_choice_number, 10);
-                  if (!Number.isNaN(bNum) && bNum >= 1 && bNum <= choices.length) {
+                  if (!Number.isNaN(bNum) && bNum >= 1 && bNum <= totalChoicesCount) {
                     aiBlueIndices = [bNum - 1];
                   }
                 }
@@ -5008,7 +5486,7 @@
               }
 
               if (answerChoiceIndices.length > 0) {
-                answer = formatAnswerFromIndices(choices, answerChoiceIndices);
+                answer = formatAnswerFromIndices(choices, answerChoiceIndices, choiceImages);
               }
 
               ocrBadgeText = usedModel ? `✨ ${usedModel.replace(/^gemini-/, '')}` : '✨ Gemini OCR';
@@ -5066,11 +5544,13 @@
               ocrBadgeText = '브라우저 OCR';
             }
 
-            // If no embedded photo was extracted and OCR is off (or found almost no text), attach full image
-            if (extractedImages.length === 0 && (engine === 'none' || (stem.length < 15 && choices.length === 0))) {
+            const hasExtractedChoiceImgs = choiceImages.some(Boolean);
+            // If no embedded photo was extracted (neither stem nor choice photos) and OCR is off (or found almost no text), attach full image
+            if (extractedImages.length === 0 && !hasExtractedChoiceImgs && (engine === 'none' || (stem.length < 15 && choices.length === 0))) {
               extractedImages.push(fullPageDataUrl);
             }
 
+            const normOut = normalizeChoiceData(choices, choiceImages);
             upsertPreviewCard({
               _include: true,
               _ocrFailed: false,
@@ -5078,11 +5558,13 @@
               _retryItem: retryPayload,
               _filename: fname,
               _ocrBadge: ocrBadgeText,
-              _autoCropped: photoBoxes.length > 0,
+              _autoCropped: photoBoxes.length > 0 || hasExtractedChoiceImgs,
               _colorDetected: colorDetected,
+              _showChoiceImgEditor: hasExtractedChoiceImgs,
               deck: deckName,
               stem,
-              choices,
+              choices: normOut.choices,
+              choiceImages: normOut.choiceImages,
               answer,
               answerChoiceIndex: answerChoiceIndices.length ? answerChoiceIndices[0] : -1,
               answerChoiceIndices,
@@ -5111,6 +5593,7 @@
               deck: deckName,
               stem: '',
               choices: [],
+              choiceImages: [],
               answer: '',
               answerChoiceIndex: -1,
               answerChoiceIndices: [],
@@ -5210,20 +5693,62 @@
       list.innerHTML = imgqPreviewCards
         .map((c, idx) => {
           const isFailed = Boolean(c._ocrFailed);
-          const thumb = isFailed ? (c.pageImage || c.images[0]) : (c.images[0] || c.pageImage);
+          const hasCImgs = hasChoiceImages(c);
+          const firstChoiceImg = hasCImgs ? c.choiceImages.find(Boolean) : null;
+          const thumb = isFailed ? (c.pageImage || c.images[0]) : (c.images[0] || firstChoiceImg || c.pageImage);
+          const cImgCount = hasCImgs ? c.choiceImages.filter(Boolean).length : 0;
           const imgLabel = isFailed
             ? '재시도 대기 영역'
-            : (c._autoCropped ? `자동 추출 ${c.images.length}장` : (c.images.length ? `사진 ${c.images.length}장` : '원본 이미지'));
+            : (hasCImgs
+                ? `사진 선지 ${cImgCount}개`
+                : (c._autoCropped ? `자동 추출 ${c.images.length}장` : (c.images.length ? `사진 ${c.images.length}장` : '원본 이미지')));
 
           const ansIndices = getCorrectChoiceIndices(c);
           const ansSet = new Set(ansIndices);
           const ansNumLabel = ansIndices.map(i => i + 1).join(', ');
-          const chips = (c.choices || [])
-            .map((ch, ci) => {
-              const isSel = ansSet.has(ci);
-              return `<button type="button" class="choice-chip ${isSel ? 'selected' : ''}" data-imgq-pidx="${idx}" data-imgq-cidx="${ci}">${isSel ? '✓ ' : ''}${ci + 1}. ${escapeHtml(ch)}</button>`;
-            })
-            .join('');
+          const cCount = getChoiceCount(c);
+          const chips = !c._showChoiceImgEditor && !hasCImgs
+            ? (c.choices || [])
+                .map((ch, ci) => {
+                  const isSel = ansSet.has(ci);
+                  return `<button type="button" class="choice-chip ${isSel ? 'selected' : ''}" data-imgq-pidx="${idx}" data-imgq-cidx="${ci}">${isSel ? '✓ ' : ''}${ci + 1}. ${escapeHtml(ch)}</button>`;
+                })
+                .join('')
+            : '';
+
+          const showPhotoChoiceEditor = !isFailed && (c._showChoiceImgEditor || hasCImgs);
+          const slotCount = showPhotoChoiceEditor ? Math.max(5, cCount) : 0;
+          const photoChoiceEditorHtml = showPhotoChoiceEditor
+            ? `
+              <div class="choice-img-editor-grid mb-1">
+                ${Array.from({ length: slotCount }, (_, ci) => {
+                  const imgSrc = (c.choiceImages && c.choiceImages[ci]) || null;
+                  const txt = (c.choices && c.choices[ci]) || '';
+                  const isSel = ansSet.has(ci);
+                  const isPasteActive = imgqActivePasteTarget && imgqActivePasteTarget.cardIdx === idx && imgqActivePasteTarget.choiceIdx === ci;
+                  return `
+                    <div class="choice-img-slot ${isSel ? 'is-answer' : ''} ${isPasteActive ? 'paste-active' : ''}">
+                      <div class="choice-img-slot-top">
+                        <button type="button" class="choice-slot-ans-btn ${isSel ? 'selected' : ''}" data-imgq-pidx="${idx}" data-imgq-cidx="${ci}" title="정답 지정/해제">${isSel ? '✓ ' : ''}${ci + 1}번</button>
+                        ${imgSrc ? `<button type="button" class="choice-slot-mini-btn" style="flex:0;padding:1px 5px;" data-imgq-czoom="${idx}" data-imgq-cidx="${ci}" title="확대">🔍</button>` : ''}
+                      </div>
+                      <div class="choice-img-slot-box ${imgSrc ? 'has-img' : ''}" data-imgq-cfocus="${idx}" data-imgq-cidx="${ci}" title="클릭 후 Ctrl+V로 사진 붙여넣기">
+                        ${imgSrc ? `<img src="${imgSrc}" alt="${ci + 1}번 사진" />` : `<span>${isPasteActive ? '📋 Ctrl+V 대기' : `${ci + 1}번 사진`}</span>`}
+                      </div>
+                      <div class="choice-img-slot-actions">
+                        ${c.pageImage ? `<button type="button" class="choice-slot-mini-btn" data-imgq-ccrop="${idx}" data-imgq-cidx="${ci}" title="원본에서 ${ci + 1}번 사진 자르기">✂️</button>` : ''}
+                        <button type="button" class="choice-slot-mini-btn" data-imgq-cupload="${idx}" data-imgq-cidx="${ci}" title="파일로 넣기">📁</button>
+                        ${imgSrc ? `<button type="button" class="choice-slot-mini-btn" data-imgq-cdel="${idx}" data-imgq-cidx="${ci}" title="사진 삭제">×</button>` : ''}
+                      </div>
+                      ${txt ? `<div style="font-size:0.72rem;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${escapeHtml(txt)}">${escapeHtml(txt)}</div>` : ''}
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `
+            : '';
+
+          const canPromoteStemToChoices = !isFailed && !hasCImgs && Array.isArray(c.images) && c.images.length >= 2 && c.images.length <= 5;
 
           return `
             <div class="item-row ${isFailed ? 'ocr-failed' : ''}" style="opacity: ${isFailed ? 1 : (c._include ? 1 : 0.45)};">
@@ -5247,12 +5772,16 @@
                     </label>
                     ${isFailed
                       ? `<span class="pill pill-red">❌ OCR 실패 (보관됨)</span>`
-                      : `<span class="pill ${c._autoCropped ? 'pill-blue' : 'pill-amber'}">${c._autoCropped ? '임상 사진 자동 추출' : '텍스트 문항'}</span>`
+                      : (hasCImgs
+                          ? `<span class="pill pill-blue">🖼️ 사진 선지 ${cImgCount}개</span>`
+                          : `<span class="pill ${c._autoCropped ? 'pill-blue' : 'pill-amber'}">${c._autoCropped ? '임상 사진 자동 추출' : '텍스트 문항'}</span>`)
                     }
                     ${!isFailed && c._ocrBadge ? `<span class="pill pill-green">${escapeHtml(c._ocrBadge)}</span>` : ''}
                     ${!isFailed && c._colorDetected && ansIndices.length ? `<span class="pill pill-green">🔵 ${ansIndices.length > 1 ? '복수 정답' : '파란 정답'}(${ansNumLabel}번) 감지</span>` : (!isFailed && ansIndices.length > 1 ? `<span class="pill pill-blue">복수 정답 (${ansNumLabel}번)</span>` : '')}
                   </div>
                   <div class="row" style="gap: 4px;">
+                    ${canPromoteStemToChoices ? `<button type="button" class="btn btn-sm" data-imgq-promote="${idx}" title="추출된 사진들을 선지 1-${c.images.length}번으로 이동">📸 사진→선지</button>` : ''}
+                    ${!isFailed ? `<button type="button" class="btn btn-ghost btn-sm" data-imgq-toggle-cimg="${idx}" title="사진 선지 1-5번 직접 편집">${showPhotoChoiceEditor ? '🖼️ 선지접기' : '🖼️ 사진선지'}</button>` : ''}
                     ${c._retryItem ? `<button type="button" class="btn ${isFailed ? 'btn-warning' : 'btn-ghost'} btn-sm" data-imgq-retry="${idx}" ${imgqOcrBusy ? 'disabled' : ''}>${isFailed ? '🔄 이 문항 다시 OCR' : '🔄 재인식'}</button>` : ''}
                     <button type="button" class="btn btn-ghost btn-sm" data-imgq-del="${idx}" ${imgqOcrBusy ? 'disabled' : ''}>제거</button>
                   </div>
@@ -5276,6 +5805,7 @@
                   </div>
 
                   ${chips ? `<div class="chip-wrap mb-1">${chips}</div>` : ''}
+                  ${photoChoiceEditorHtml}
 
                   <textarea class="textarea" style="min-height: 54px; padding: 7px 11px; font-size: 0.83rem; color: var(--text-muted);"
                     data-imgq-explain="${idx}"
@@ -5314,7 +5844,7 @@
 
     function refreshAllUI() {
       const wrongCards = allCards.filter(isWrongCard);
-      const photoCards = allCards.filter(c => c.images && c.images.length > 0);
+      const photoCards = allCards.filter(c => (c.images && c.images.length > 0) || hasChoiceImages(c));
       const untitledCards = allCards.filter(c => !c.answer || !c.answer.trim());
 
       document.getElementById('navDueCount').textContent = wrongCards.length;
@@ -5475,7 +6005,9 @@
       const imgs = currentCard.images || [];
       const hasImgs = imgs.length > 0;
       const activeImg = hasImgs ? imgs[Math.min(currentImgIdx, imgs.length - 1)] : null;
-      const hasChoices = Array.isArray(currentCard.choices) && currentCard.choices.length > 0;
+      const choiceCount = getChoiceCount(currentCard);
+      const hasChoices = choiceCount > 0;
+      const isPhotoChoices = hasChoiceImages(currentCard);
       const correctIndices = hasChoices ? getCorrectChoiceIndices(currentCard) : [];
       const correctSet = new Set(correctIndices);
       const pickedSet = new Set(selectedMcqIndices);
@@ -5499,40 +6031,83 @@
             ` : ''}
           </div>
         `
-        : `
-          <div class="photo-stage" style="min-height: auto; padding: 11px 16px; background: var(--bg-soft); flex-direction: row; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
-            <span style="color: var(--text-muted); font-size: 0.84rem;">텍스트 문항 (첨부 사진 없음)</span>
-            ${currentCard.pageImage ? `<button class="btn btn-sm" onclick="openCropForCard('${currentCard.id}')">✂️ 원본 슬라이드에서 사진 자르기</button>` : ''}
-          </div>
-        `;
+        : (isPhotoChoices
+            ? (currentCard.pageImage
+                ? `<div style="display:flex;justify-content:flex-end;margin-bottom:6px;"><button class="btn btn-ghost btn-sm" onclick="openCropForCard('${currentCard.id}')">✂️ 원본에서 발문 사진 자르기</button></div>`
+                : '')
+            : `
+              <div class="photo-stage" style="min-height: auto; padding: 11px 16px; background: var(--bg-soft); flex-direction: row; justify-content: space-between; gap: 10px; flex-wrap: wrap;">
+                <span style="color: var(--text-muted); font-size: 0.84rem;">텍스트 문항 (첨부 사진 없음)</span>
+                ${currentCard.pageImage ? `<button class="btn btn-sm" onclick="openCropForCard('${currentCard.id}')">✂️ 원본 슬라이드에서 사진 자르기</button>` : ''}
+              </div>
+            `);
 
       const choiceTitleText = isMultiAnswer
-        ? `복수 정답 (${correctIndices.length}개 선택 시 즉시 채점 · 현재 ${selectedMcqIndices.length}/${correctIndices.length}개 선택)`
-        : `객관식 선지 (클릭 또는 1-${currentCard.choices.length} 키로 즉시 채점)`;
+        ? `${isPhotoChoices ? '사진 선지 · ' : ''}복수 정답 (${correctIndices.length}개 선택 시 즉시 채점 · 현재 ${selectedMcqIndices.length}/${correctIndices.length}개 선택)`
+        : `${isPhotoChoices ? '사진 선지 (사진 클릭 또는 1-' + choiceCount + ' 키로 즉시 채점 · 🔍 클릭 시 확대)' : '객관식 선지 (클릭 또는 1-' + choiceCount + ' 키로 즉시 채점)'}`;
 
       const choicesHtml = showChoices
-        ? `
-          <div class="hint-panel">
-            <div class="hint-title">${choiceTitleText}</div>
-            <div class="choice-list">
-              ${currentCard.choices.map((ch, idx) => {
-                let cls = 'choice-item';
-                if (isRevealed) {
-                  if (correctSet.has(idx)) cls += ' correct';
-                  else if (pickedSet.has(idx)) cls += ' wrong';
-                } else if (isMultiAnswer && pickedSet.has(idx)) {
-                  cls += ' multi-picked';
-                }
-                return `
-                  <button type="button" class="${cls}" onclick="selectStudyChoice(${idx})" ${isRevealed ? 'disabled style="cursor:default;opacity:1;"' : ''}>
-                    <span class="choice-num">${!isRevealed && isMultiAnswer && pickedSet.has(idx) ? '✓' : idx + 1}</span>
-                    <span>${escapeHtml(ch)}</span>
-                  </button>
-                `;
-              }).join('')}
-            </div>
-          </div>
-        `
+        ? (isPhotoChoices
+            ? `
+              <div class="hint-panel">
+                <div class="hint-title">${choiceTitleText}</div>
+                <div class="choice-list photo-choice-grid">
+                  ${Array.from({ length: choiceCount }, (_, idx) => {
+                    const chText = (currentCard.choices && currentCard.choices[idx]) || '';
+                    const chImg = (currentCard.choiceImages && currentCard.choiceImages[idx]) || null;
+                    let cls = 'photo-choice-card';
+                    let badge = '';
+                    if (isRevealed) {
+                      cls += ' revealed';
+                      if (correctSet.has(idx)) {
+                        cls += ' correct';
+                        badge = '<span class="pill pill-green" style="padding:1px 6px;font-size:0.7rem;">정답</span>';
+                      } else if (pickedSet.has(idx)) {
+                        cls += ' wrong';
+                        badge = '<span class="pill pill-red" style="padding:1px 6px;font-size:0.7rem;">선택</span>';
+                      }
+                    } else if (isMultiAnswer && pickedSet.has(idx)) {
+                      cls += ' multi-picked';
+                    }
+                    return `
+                      <div class="${cls}" role="button" tabindex="0" onclick="${isRevealed ? '' : `selectStudyChoice(${idx})`}">
+                        <div class="photo-choice-head">
+                          <div class="row" style="gap:6px;">
+                            <span class="choice-num">${!isRevealed && isMultiAnswer && pickedSet.has(idx) ? '✓' : idx + 1}</span>
+                            ${badge}
+                          </div>
+                          ${chImg ? `<button type="button" class="photo-choice-zoom" onclick="event.stopPropagation(); openLightboxByChoice(${idx});" title="사진 크게 보기">🔍</button>` : ''}
+                        </div>
+                        ${chImg ? `<div class="photo-choice-media"><img src="${chImg}" alt="${idx + 1}번 선지 사진" /></div>` : ''}
+                        ${chText ? `<div class="photo-choice-caption">${escapeHtml(chText)}</div>` : ''}
+                      </div>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
+            `
+            : `
+              <div class="hint-panel">
+                <div class="hint-title">${choiceTitleText}</div>
+                <div class="choice-list">
+                  ${currentCard.choices.map((ch, idx) => {
+                    let cls = 'choice-item';
+                    if (isRevealed) {
+                      if (correctSet.has(idx)) cls += ' correct';
+                      else if (pickedSet.has(idx)) cls += ' wrong';
+                    } else if (isMultiAnswer && pickedSet.has(idx)) {
+                      cls += ' multi-picked';
+                    }
+                    return `
+                      <button type="button" class="${cls}" onclick="selectStudyChoice(${idx})" ${isRevealed ? 'disabled style="cursor:default;opacity:1;"' : ''}>
+                        <span class="choice-num">${!isRevealed && isMultiAnswer && pickedSet.has(idx) ? '✓' : idx + 1}</span>
+                        <span>${escapeHtml(ch)}</span>
+                      </button>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
+            `)
         : '';
 
       const stemHtml = showStem && currentCard.stem
@@ -5717,7 +6292,7 @@
           renderStudyStage();
           return;
         }
-        selectedMcqIndices = normalizeChoiceIndices([...selectedMcqIndices, idx], currentCard.choices.length);
+        selectedMcqIndices = normalizeChoiceIndices([...selectedMcqIndices, idx], getChoiceCount(currentCard));
         if (selectedMcqIndices.length < correctIndices.length) {
           renderStudyStage();
           return;
@@ -5784,9 +6359,12 @@
     };
 
     /* ============================================================
-       9. QUICK COPY-PASTE TAB LOGIC
+       9. QUICK COPY-PASTE TAB LOGIC (텍스트 + 사진 선지 지원)
     ============================================================ */
     let currentPasteChoices = [];
+    let pasteChoiceImages = [];
+    let pasteActiveChoiceSlot = -1;
+    let pastePendingUploadSlot = -1;
     let currentPasteAnswerIndices = [];
 
     function updatePasteParser() {
@@ -5801,12 +6379,18 @@
       }
 
       renderPasteChips();
+      renderPasteChoiceImages();
     }
 
     function renderPasteChips() {
       const wrap = document.getElementById('parsedChoiceChips');
-      if (!currentPasteChoices.length) {
-        wrap.innerHTML = `<span style="font-size: 0.82rem; color: var(--text-muted);">선지가 감지되지 않았습니다 (①-⑤, 1)-5), 1.-5. 형식 자동 인식).</span>`;
+      const count = Math.max(currentPasteChoices.length, pasteChoiceImages.length);
+      if (!count) {
+        wrap.innerHTML = `<span style="font-size: 0.82rem; color: var(--text-muted);">선지가 감지되지 않았습니다 (①-⑤, 1)-5) 자동 인식 또는 위 "사진 선지 5칸" 클릭).</span>`;
+        return;
+      }
+      if (pasteChoiceImages.length > 0) {
+        wrap.innerHTML = '';
         return;
       }
       const selSet = new Set(currentPasteAnswerIndices);
@@ -5822,10 +6406,70 @@
         .join('');
     }
 
-    window.pickPasteChoice = (idx) => {
-      currentPasteAnswerIndices = toggleAnswerIndex(currentPasteAnswerIndices, idx, currentPasteChoices.length);
-      document.getElementById('parsedAnswerInput').value = formatAnswerFromIndices(currentPasteChoices, currentPasteAnswerIndices);
+    function renderPasteChoiceImages() {
+      const wrap = document.getElementById('pasteChoiceImagesWrap');
+      const moveBtn = document.getElementById('btnPasteMoveToChoices');
+      if (moveBtn) {
+        moveBtn.style.display = (pasteImages.length >= 2 && pasteImages.length <= 5) ? 'inline-flex' : 'none';
+      }
+      if (!pasteChoiceImages.length) {
+        wrap.innerHTML = '';
+        return;
+      }
+      const count = Math.max(pasteChoiceImages.length, currentPasteChoices.length);
+      const selSet = new Set(currentPasteAnswerIndices);
+      wrap.innerHTML = `
+        <div class="choice-img-editor-grid">
+          ${Array.from({ length: count }, (_, ci) => {
+            const imgSrc = pasteChoiceImages[ci] || null;
+            const isSel = selSet.has(ci);
+            const isActive = pasteActiveChoiceSlot === ci;
+            return `
+              <div class="choice-img-slot ${isSel ? 'is-answer' : ''} ${isActive ? 'paste-active' : ''}">
+                <div class="choice-img-slot-top">
+                  <button type="button" class="choice-slot-ans-btn ${isSel ? 'selected' : ''}" onclick="pickPasteChoice(${ci})">${isSel ? '✓ ' : ''}${ci + 1}번</button>
+                  ${imgSrc ? `<button type="button" class="choice-slot-mini-btn" style="flex:0;padding:1px 5px;" onclick="openLightbox(pasteChoiceImages[${ci}])" title="확대">🔍</button>` : ''}
+                </div>
+                <div class="choice-img-slot-box ${imgSrc ? 'has-img' : ''}" onclick="focusPasteChoiceSlot(${ci})" title="클릭 후 Ctrl+V로 ${ci + 1}번 사진 붙여넣기">
+                  ${imgSrc ? `<img src="${imgSrc}" alt="${ci + 1}번 사진" />` : `<span>${isActive ? '📋 Ctrl+V 대기' : `${ci + 1}번 클릭`}</span>`}
+                </div>
+                <div class="choice-img-slot-actions">
+                  <button type="button" class="choice-slot-mini-btn" onclick="triggerPasteChoiceUpload(${ci})" title="파일 선택">📁</button>
+                  ${imgSrc ? `<button type="button" class="choice-slot-mini-btn" onclick="clearPasteChoiceImg(${ci})" title="삭제">×</button>` : ''}
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+        <div style="font-size:0.75rem;color:var(--text-muted);margin-top:4px;">
+          ${pasteActiveChoiceSlot >= 0 ? `📋 현재 <strong>${pasteActiveChoiceSlot + 1}번 선지</strong> 붙여넣기 대기 중 (Ctrl+V 시 다음 번호로 자동 이동)` : '각 칸을 클릭 후 Ctrl+V하면 1-5번 순서대로 사진이 들어갑니다.'}
+        </div>
+      `;
+    }
+
+    window.focusPasteChoiceSlot = (ci) => {
+      pasteActiveChoiceSlot = (pasteActiveChoiceSlot === ci) ? -1 : ci;
+      renderPasteChoiceImages();
+    };
+
+    window.triggerPasteChoiceUpload = (ci) => {
+      pastePendingUploadSlot = ci;
+      document.getElementById('pasteChoicePhotoInput').click();
+    };
+
+    window.clearPasteChoiceImg = (ci) => {
+      pasteChoiceImages[ci] = null;
+      if (!pasteChoiceImages.some(Boolean)) pasteChoiceImages = [];
       renderPasteChips();
+      renderPasteChoiceImages();
+    };
+
+    window.pickPasteChoice = (idx) => {
+      const maxLen = Math.max(currentPasteChoices.length, pasteChoiceImages.length);
+      currentPasteAnswerIndices = toggleAnswerIndex(currentPasteAnswerIndices, idx, maxLen);
+      document.getElementById('parsedAnswerInput').value = formatAnswerFromIndices(currentPasteChoices, currentPasteAnswerIndices, pasteChoiceImages);
+      renderPasteChips();
+      renderPasteChoiceImages();
     };
 
     function renderPasteGallery() {
@@ -5838,6 +6482,10 @@
           </div>
         `)
         .join('');
+      const moveBtn = document.getElementById('btnPasteMoveToChoices');
+      if (moveBtn) {
+        moveBtn.style.display = (pasteImages.length >= 2 && pasteImages.length <= 5) ? 'inline-flex' : 'none';
+      }
     }
 
     window.removePasteImg = (i) => {
@@ -5851,15 +6499,17 @@
       const answer = document.getElementById('parsedAnswerInput').value.trim();
       const explanation = document.getElementById('parsedExplainInput').value.trim();
 
-      if (!stem && !answer && pasteImages.length === 0) {
+      if (!stem && !answer && pasteImages.length === 0 && !pasteChoiceImages.some(Boolean)) {
         showToast('사진, 발문, 병명 중 최소 하나는 입력해 주세요.', 'error');
         return;
       }
 
+      const norm = normalizeChoiceData(currentPasteChoices, pasteChoiceImages);
       const card = createEmptyCard({
         deck,
         stem,
-        choices: [...currentPasteChoices],
+        choices: norm.choices,
+        choiceImages: norm.choiceImages,
         answer,
         answerChoiceIndex: currentPasteAnswerIndices.length ? currentPasteAnswerIndices[0] : -1,
         answerChoiceIndices: [...currentPasteAnswerIndices],
@@ -5877,9 +6527,12 @@
       document.getElementById('parsedAnswerInput').value = '';
       document.getElementById('parsedExplainInput').value = '';
       currentPasteChoices = [];
+      pasteChoiceImages = [];
+      pasteActiveChoiceSlot = -1;
       currentPasteAnswerIndices = [];
       pasteImages = [];
       renderPasteChips();
+      renderPasteChoiceImages();
       renderPasteGallery();
       document.getElementById('pasteRawText').focus();
 
@@ -5896,8 +6549,8 @@
 
       let list = allCards.filter(c => deck === '__ALL__' || (c.deck || '기본 덱') === deck);
       if (status === 'untitled') list = list.filter(c => !c.answer || !c.answer.trim());
-      if (status === 'with_photo') list = list.filter(c => c.images && c.images.length > 0);
-      if (status === 'no_photo') list = list.filter(c => !c.images || c.images.length === 0);
+      if (status === 'with_photo') list = list.filter(c => (c.images && c.images.length > 0) || hasChoiceImages(c));
+      if (status === 'no_photo') list = list.filter(c => (!c.images || c.images.length === 0) && !hasChoiceImages(c));
 
       if (q) {
         list = list.filter(c =>
@@ -5916,22 +6569,30 @@
 
       container.innerHTML = list
         .map(c => {
-          const thumb = (c.images && c.images[0]) || c.pageImage;
+          const hasCImgs = hasChoiceImages(c);
+          const firstCImg = hasCImgs ? c.choiceImages.find(Boolean) : null;
+          const thumb = (c.images && c.images[0]) || firstCImg || c.pageImage;
           const ansIndices = getCorrectChoiceIndices(c);
           const ansSet = new Set(ansIndices);
-          const chips = (c.choices || [])
-            .map((ch, ci) => {
+          const cCount = getChoiceCount(c);
+          const chips = Array.from({ length: cCount }, (_, ci) => {
+              const ch = (c.choices && c.choices[ci]) || '';
+              const chImg = (c.choiceImages && c.choiceImages[ci]) || null;
               const sel = ansSet.has(ci);
-              return `<button type="button" class="choice-chip ${sel ? 'selected' : ''}" onclick="quickSetAnswer('${c.id}', ${ci})">${sel ? '✓ ' : ''}${ci + 1}. ${escapeHtml(ch)}</button>`;
+              const label = ch ? escapeHtml(ch) : (chImg ? '사진' : '');
+              return `<button type="button" class="choice-chip ${sel ? 'selected' : ''} ${chImg ? 'has-thumb' : ''}" onclick="quickSetAnswer('${c.id}', ${ci})">${chImg ? `<img class="choice-chip-thumb" src="${chImg}" alt="" />` : ''}${sel ? '✓ ' : ''}${ci + 1}${label ? '. ' + label : '번'}</button>`;
             })
             .join('');
+          const thumbBadge = hasCImgs
+            ? `사진선지 ${c.choiceImages.filter(Boolean).length}개`
+            : (c.images?.length ? `사진 ${c.images.length}장` : '사진 0');
 
           return `
             <div class="item-row">
               <div>
                 <div class="item-thumb-box" onclick="${thumb ? `openLightbox('${thumb}')` : ''}" style="cursor: ${thumb ? 'zoom-in' : 'default'};">
                   ${thumb ? `<img src="${thumb}" alt="카드 이미지" />` : `<span style="font-size:0.78rem;color:var(--text-muted);">사진 없음</span>`}
-                  <span class="item-thumb-badge">${c.images?.length ? `사진 ${c.images.length}장` : '사진 0'}</span>
+                  <span class="item-thumb-badge">${thumbBadge}</span>
                 </div>
                 ${c.pageImage ? `<button class="btn btn-sm mt-1" style="width:100%;" onclick="openCropForCard('${c.id}')">✂️ 슬라이드 자르기</button>` : ''}
               </div>
@@ -5941,6 +6602,7 @@
                   <div class="row">
                     <span class="pill pill-blue">${escapeHtml(c.deck || '기본 덱')}</span>
                     ${c.sourcePage ? `<span class="pill">p.${c.sourcePage}</span>` : ''}
+                    ${hasCImgs ? `<span class="pill pill-blue">🖼️ 사진 선지</span>` : ''}
                     ${c.answer ? `<span class="pill pill-green">병명 입력됨</span>` : `<span class="pill pill-amber">병명 미입력</span>`}
                   </div>
                   <div class="row">
@@ -5973,10 +6635,10 @@
       const c = allCards.find(x => x.id === cardId);
       if (!c) return;
       const curIndices = getCorrectChoiceIndices(c);
-      const nextIndices = toggleAnswerIndex(curIndices, choiceIdx, (c.choices || []).length);
+      const nextIndices = toggleAnswerIndex(curIndices, choiceIdx, getChoiceCount(c));
       c.answerChoiceIndices = nextIndices;
       c.answerChoiceIndex = nextIndices.length ? nextIndices[0] : -1;
-      c.answer = formatAnswerFromIndices(c.choices || [], nextIndices);
+      c.answer = formatAnswerFromIndices(c.choices || [], nextIndices, c.choiceImages || []);
       c.updatedAt = Date.now();
       await dbPutCard(c);
       refreshAllUI();
@@ -6019,6 +6681,18 @@
     /* ============================================================
        11. EDIT MODAL & IMAGE CROPPER & LIGHTBOX
     ============================================================ */
+    function getEditChoiceLines() {
+      const raw = document.getElementById('editChoices').value.split('\n').map(s => s.trim());
+      if (editChoiceImages.length > 0) {
+        const len = Math.max(raw.length, editChoiceImages.length);
+        const out = [];
+        for (let i = 0; i < len; i++) out.push(raw[i] || '');
+        while (out.length > editChoiceImages.length && !out[out.length - 1]) out.pop();
+        return out;
+      }
+      return raw.filter(Boolean);
+    }
+
     window.openEditModal = (cardId) => {
       clearAutoNextTimer();
       const c = allCards.find(x => x.id === cardId);
@@ -6030,42 +6704,116 @@
       document.getElementById('editExplain').value = c.explanation || '';
       document.getElementById('editChoices').value = (c.choices || []).join('\n');
       editImages = [...(c.images || [])];
+      editChoiceImages = hasChoiceImages(c) ? [...c.choiceImages] : [];
+      editActiveChoicePasteSlot = -1;
       editPageImage = c.pageImage || null;
       editAnswerChoiceIndices = getCorrectChoiceIndices(c);
 
       document.getElementById('editCropSlideBtn').style.display = editPageImage ? 'inline-flex' : 'none';
       renderEditGallery();
       renderEditChoiceChips();
+      renderEditChoiceImages();
       document.getElementById('editModal').classList.add('open');
     };
 
     function renderEditChoiceChips() {
-      const lines = document.getElementById('editChoices').value
-        .split('\n')
-        .map(s => s.trim())
-        .filter(Boolean);
-      editAnswerChoiceIndices = normalizeChoiceIndices(editAnswerChoiceIndices, lines.length);
+      const lines = getEditChoiceLines();
+      const count = Math.max(lines.length, editChoiceImages.length);
+      editAnswerChoiceIndices = normalizeChoiceIndices(editAnswerChoiceIndices, count);
       const selSet = new Set(editAnswerChoiceIndices);
-      document.getElementById('editChoiceChips').innerHTML = lines
-        .map((ch, i) => {
+      document.getElementById('editChoiceChips').innerHTML = Array.from({ length: count }, (_, i) => {
+          const ch = lines[i] || '';
+          const chImg = editChoiceImages[i] || null;
           const isSel = selSet.has(i);
+          const label = ch ? escapeHtml(ch) : (chImg ? '사진' : '');
           return `
-            <button type="button" class="choice-chip ${isSel ? 'selected' : ''}" onclick="pickEditChoice(${i})">
-              ${isSel ? '✓ ' : ''}${i + 1}. ${escapeHtml(ch)}
+            <button type="button" class="choice-chip ${isSel ? 'selected' : ''} ${chImg ? 'has-thumb' : ''}" onclick="pickEditChoice(${i})">
+              ${chImg ? `<img class="choice-chip-thumb" src="${chImg}" alt="" />` : ''}${isSel ? '✓ ' : ''}${i + 1}${label ? '. ' + label : '번'}
             </button>
           `;
         })
         .join('');
     }
 
-    window.pickEditChoice = (i) => {
-      const lines = document.getElementById('editChoices').value
-        .split('\n')
-        .map(s => s.trim())
-        .filter(Boolean);
-      editAnswerChoiceIndices = toggleAnswerIndex(editAnswerChoiceIndices, i, lines.length);
-      document.getElementById('editAnswer').value = formatAnswerFromIndices(lines, editAnswerChoiceIndices);
+    function renderEditChoiceImages() {
+      const wrap = document.getElementById('editChoiceImagesWrap');
+      const moveBtn = document.getElementById('btnEditMoveToChoices');
+      if (moveBtn) {
+        moveBtn.style.display = (editImages.length >= 2 && editImages.length <= 5) ? 'inline-flex' : 'none';
+      }
+      if (!editChoiceImages.length) {
+        wrap.innerHTML = `<span style="font-size: 0.78rem; color: var(--text-muted);">사진 선지 문항이면 위 <strong>+ 5칸</strong> 또는 <strong>📁 일괄</strong>을 눌러 1-5번 선지 사진을 넣으세요.</span>`;
+        return;
+      }
+      const lines = getEditChoiceLines();
+      const count = Math.max(editChoiceImages.length, lines.length);
+      const selSet = new Set(editAnswerChoiceIndices);
+      wrap.innerHTML = `
+        <div class="choice-img-editor-grid">
+          ${Array.from({ length: count }, (_, ci) => {
+            const imgSrc = editChoiceImages[ci] || null;
+            const isSel = selSet.has(ci);
+            const isActive = editActiveChoicePasteSlot === ci;
+            return `
+              <div class="choice-img-slot ${isSel ? 'is-answer' : ''} ${isActive ? 'paste-active' : ''}">
+                <div class="choice-img-slot-top">
+                  <button type="button" class="choice-slot-ans-btn ${isSel ? 'selected' : ''}" onclick="pickEditChoice(${ci})">${isSel ? '✓ ' : ''}${ci + 1}번</button>
+                  ${imgSrc ? `<button type="button" class="choice-slot-mini-btn" style="flex:0;padding:1px 5px;" onclick="openLightbox(editChoiceImages[${ci}])" title="확대">🔍</button>` : ''}
+                </div>
+                <div class="choice-img-slot-box ${imgSrc ? 'has-img' : ''}" onclick="focusEditChoiceSlot(${ci})" title="클릭 후 Ctrl+V로 ${ci + 1}번 사진 붙여넣기">
+                  ${imgSrc ? `<img src="${imgSrc}" alt="${ci + 1}번 사진" />` : `<span>${isActive ? '📋 Ctrl+V 대기' : `${ci + 1}번 클릭`}</span>`}
+                </div>
+                <div class="choice-img-slot-actions">
+                  ${editPageImage ? `<button type="button" class="choice-slot-mini-btn" onclick="cropEditChoiceImg(${ci})" title="원본에서 ${ci + 1}번 자르기">✂️</button>` : ''}
+                  <button type="button" class="choice-slot-mini-btn" onclick="triggerEditChoiceUpload(${ci})" title="파일 선택">📁</button>
+                  ${imgSrc ? `<button type="button" class="choice-slot-mini-btn" onclick="clearEditChoiceImg(${ci})" title="사진 삭제">×</button>` : ''}
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+        <div style="font-size:0.74rem;color:var(--text-muted);margin-top:4px;">
+          ${editActiveChoicePasteSlot >= 0 ? `📋 <strong>${editActiveChoicePasteSlot + 1}번 선지</strong> 붙여넣기 대기 중 (Ctrl+V 시 다음 번호로 자동 이동)` : '칸을 클릭 후 Ctrl+V하면 해당 번호에 사진이 들어갑니다 (선택 해제 시 발문 첨부 사진으로 들어감).'}
+        </div>
+      `;
+    }
+
+    window.focusEditChoiceSlot = (ci) => {
+      editActiveChoicePasteSlot = (editActiveChoicePasteSlot === ci) ? -1 : ci;
+      renderEditChoiceImages();
+    };
+
+    window.triggerEditChoiceUpload = (ci) => {
+      editPendingChoiceUploadSlot = ci;
+      document.getElementById('editChoicePhotoInput').click();
+    };
+
+    window.cropEditChoiceImg = (ci) => {
+      if (!editPageImage) return;
+      openCropper(editPageImage, async (croppedUrl) => {
+        const comp = await compressImageDataUrl(croppedUrl, 720, 0.84);
+        while (editChoiceImages.length <= ci) editChoiceImages.push(null);
+        editChoiceImages[ci] = comp;
+        renderEditChoiceChips();
+        renderEditChoiceImages();
+        showToast(`${ci + 1}번 선지 사진이 지정되었습니다.`, 'success');
+      });
+    };
+
+    window.clearEditChoiceImg = (ci) => {
+      editChoiceImages[ci] = null;
+      if (!editChoiceImages.some(Boolean)) editChoiceImages = [];
       renderEditChoiceChips();
+      renderEditChoiceImages();
+    };
+
+    window.pickEditChoice = (i) => {
+      const lines = getEditChoiceLines();
+      const maxLen = Math.max(lines.length, editChoiceImages.length);
+      editAnswerChoiceIndices = toggleAnswerIndex(editAnswerChoiceIndices, i, maxLen);
+      document.getElementById('editAnswer').value = formatAnswerFromIndices(lines, editAnswerChoiceIndices, editChoiceImages);
+      renderEditChoiceChips();
+      renderEditChoiceImages();
     };
 
     function renderEditGallery() {
@@ -6077,9 +6825,14 @@
           </div>
         `)
         .join('');
+      const moveBtn = document.getElementById('btnEditMoveToChoices');
+      if (moveBtn) {
+        moveBtn.style.display = (editImages.length >= 2 && editImages.length <= 5) ? 'inline-flex' : 'none';
+      }
     }
 
     function closeEditModal() {
+      editActiveChoicePasteSlot = -1;
       document.getElementById('editModal').classList.remove('open');
     }
 
@@ -6195,6 +6948,11 @@
     window.openLightbox = (src) => {
       document.getElementById('lightboxImg').src = src;
       document.getElementById('lightbox').classList.add('open');
+    };
+
+    window.openLightboxByChoice = (choiceIdx) => {
+      const src = currentCard?.choiceImages?.[choiceIdx];
+      if (src) openLightbox(src);
     };
 
     /* ============================================================
@@ -6580,7 +7338,7 @@
         }
 
         const cardsToUpload = allCards.map(c => {
-          if (cfg.slimImages && c.images && c.images.length > 0 && c.pageImage) {
+          if (cfg.slimImages && ((c.images && c.images.length > 0) || hasChoiceImages(c)) && c.pageImage) {
             return { ...c, pageImage: null };
           }
           return c;
@@ -6830,17 +7588,126 @@
         e.target.value = '';
       });
 
+      document.getElementById('imgqChoicePhotoInput').addEventListener('change', async (e) => {
+        const files = Array.from(e.target.files || []).filter(f => f.type.startsWith('image/'));
+        e.target.value = '';
+        if (!files.length || !imgqPendingUploadTarget) return;
+        const { cardIdx, choiceIdx } = imgqPendingUploadTarget;
+        const card = imgqPreviewCards[cardIdx];
+        if (!card) return;
+        card.choiceImages = Array.isArray(card.choiceImages) ? card.choiceImages : [];
+        card.choices = Array.isArray(card.choices) ? card.choices : [];
+        let slot = choiceIdx;
+        for (const f of files) {
+          if (slot >= 5) break;
+          const url = await compressImageDataUrl(await fileToCompressedDataUrl(f), 720, 0.84);
+          while (card.choiceImages.length <= slot) card.choiceImages.push(null);
+          while (card.choices.length <= slot) card.choices.push('');
+          card.choiceImages[slot] = url;
+          slot++;
+        }
+        card._showChoiceImgEditor = true;
+        renderImgqPreview();
+        showToast('사진 선지가 업데이트되었습니다.', 'success');
+      });
+
       document.getElementById('imgqPreviewList').addEventListener('click', (e) => {
         const chip = e.target.closest('[data-imgq-pidx]');
         if (chip) {
           const pi = parseInt(chip.dataset.imgqPidx, 10);
           const ci = parseInt(chip.dataset.imgqCidx, 10);
           const card = imgqPreviewCards[pi];
-          const nextIndices = toggleAnswerIndex(getCorrectChoiceIndices(card), ci, (card.choices || []).length);
+          const maxLen = Math.max(getChoiceCount(card), ci + 1);
+          const nextIndices = toggleAnswerIndex(getCorrectChoiceIndices(card), ci, maxLen);
           card.answerChoiceIndices = nextIndices;
           card.answerChoiceIndex = nextIndices.length ? nextIndices[0] : -1;
-          card.answer = formatAnswerFromIndices(card.choices || [], nextIndices);
+          card.answer = formatAnswerFromIndices(card.choices || [], nextIndices, card.choiceImages || []);
           renderImgqPreview();
+          return;
+        }
+        const czoom = e.target.closest('[data-imgq-czoom]');
+        if (czoom) {
+          const pi = parseInt(czoom.dataset.imgqCzoom, 10);
+          const ci = parseInt(czoom.dataset.imgqCidx, 10);
+          const src = imgqPreviewCards[pi]?.choiceImages?.[ci];
+          if (src) openLightbox(src);
+          return;
+        }
+        const cfocus = e.target.closest('[data-imgq-cfocus]');
+        if (cfocus) {
+          const pi = parseInt(cfocus.dataset.imgqCfocus, 10);
+          const ci = parseInt(cfocus.dataset.imgqCidx, 10);
+          if (imgqActivePasteTarget && imgqActivePasteTarget.cardIdx === pi && imgqActivePasteTarget.choiceIdx === ci) {
+            imgqActivePasteTarget = null;
+          } else {
+            imgqActivePasteTarget = { cardIdx: pi, choiceIdx: ci };
+            showToast(`${ci + 1}번 선지 선택됨 — Ctrl+V로 사진을 붙여넣으세요.`, 'info');
+          }
+          renderImgqPreview();
+          return;
+        }
+        const ccrop = e.target.closest('[data-imgq-ccrop]');
+        if (ccrop) {
+          const pi = parseInt(ccrop.dataset.imgqCcrop, 10);
+          const ci = parseInt(ccrop.dataset.imgqCidx, 10);
+          const card = imgqPreviewCards[pi];
+          if (!card?.pageImage) return;
+          openCropper(card.pageImage, async (croppedUrl) => {
+            const comp = await compressImageDataUrl(croppedUrl, 720, 0.84);
+            card.choiceImages = Array.isArray(card.choiceImages) ? card.choiceImages : [];
+            card.choices = Array.isArray(card.choices) ? card.choices : [];
+            while (card.choiceImages.length <= ci) card.choiceImages.push(null);
+            while (card.choices.length <= ci) card.choices.push('');
+            card.choiceImages[ci] = comp;
+            card._showChoiceImgEditor = true;
+            renderImgqPreview();
+            showToast(`${ci + 1}번 선지 사진이 잘려 들어갔습니다.`, 'success');
+          });
+          return;
+        }
+        const cupload = e.target.closest('[data-imgq-cupload]');
+        if (cupload) {
+          const pi = parseInt(cupload.dataset.imgqCupload, 10);
+          const ci = parseInt(cupload.dataset.imgqCidx, 10);
+          imgqPendingUploadTarget = { cardIdx: pi, choiceIdx: ci };
+          document.getElementById('imgqChoicePhotoInput').click();
+          return;
+        }
+        const cdel = e.target.closest('[data-imgq-cdel]');
+        if (cdel) {
+          const pi = parseInt(cdel.dataset.imgqCdel, 10);
+          const ci = parseInt(cdel.dataset.imgqCidx, 10);
+          const card = imgqPreviewCards[pi];
+          if (card && Array.isArray(card.choiceImages)) {
+            card.choiceImages[ci] = null;
+            if (!card.choiceImages.some(Boolean)) card.choiceImages = [];
+            renderImgqPreview();
+          }
+          return;
+        }
+        const promoteBtn = e.target.closest('[data-imgq-promote]');
+        if (promoteBtn) {
+          const pi = parseInt(promoteBtn.dataset.imgqPromote, 10);
+          const card = imgqPreviewCards[pi];
+          if (card && Array.isArray(card.images) && card.images.length >= 2) {
+            card.choiceImages = card.images.slice(0, 5);
+            card.images = [];
+            const rawC = Array.isArray(card.choices) ? card.choices : [];
+            card.choices = card.choiceImages.map((_, i) => (isPlaceholderChoiceText(rawC[i]) ? '' : (rawC[i] || '')));
+            card._showChoiceImgEditor = true;
+            renderImgqPreview();
+            showToast(`추출된 사진 ${card.choiceImages.length}장을 선지 1-${card.choiceImages.length}번으로 이동했습니다.`, 'success');
+          }
+          return;
+        }
+        const toggleCimgBtn = e.target.closest('[data-imgq-toggle-cimg]');
+        if (toggleCimgBtn) {
+          const pi = parseInt(toggleCimgBtn.dataset.imgqToggleCimg, 10);
+          const card = imgqPreviewCards[pi];
+          if (card) {
+            card._showChoiceImgEditor = !card._showChoiceImgEditor;
+            renderImgqPreview();
+          }
           return;
         }
         const cropBtn = e.target.closest('[data-imgq-crop]');
@@ -7025,15 +7892,62 @@
         document.getElementById('parsedAnswerInput').value = '';
         document.getElementById('parsedExplainInput').value = '';
         currentPasteChoices = [];
+        pasteChoiceImages = [];
+        pasteActiveChoiceSlot = -1;
         currentPasteAnswerIndices = [];
         pasteImages = [];
         renderPasteChips();
+        renderPasteChoiceImages();
         renderPasteGallery();
+      });
+
+      document.getElementById('btnPasteInitPhotoChoices').addEventListener('click', () => {
+        if (pasteChoiceImages.length < 5) {
+          while (pasteChoiceImages.length < 5) pasteChoiceImages.push(null);
+        }
+        pasteActiveChoiceSlot = 0;
+        renderPasteChips();
+        renderPasteChoiceImages();
+        showToast('사진 선지 1-5번 칸이 준비되었습니다. Ctrl+V로 순서대로 붙여넣으세요.', 'info');
+      });
+
+      document.getElementById('btnPasteBulkChoicePhotos').addEventListener('click', () => {
+        pastePendingUploadSlot = 0;
+        document.getElementById('pasteChoicePhotoInput').click();
+      });
+
+      document.getElementById('btnPasteMoveToChoices').addEventListener('click', () => {
+        if (pasteImages.length < 2) return;
+        pasteChoiceImages = pasteImages.slice(0, 5);
+        pasteImages = [];
+        pasteActiveChoiceSlot = -1;
+        renderPasteGallery();
+        renderPasteChips();
+        renderPasteChoiceImages();
+        showToast(`첨부 사진 ${pasteChoiceImages.length}장을 선지 1-${pasteChoiceImages.length}번으로 옮겼습니다.`, 'success');
+      });
+
+      document.getElementById('pasteChoicePhotoInput').addEventListener('change', async (e) => {
+        const files = Array.from(e.target.files || []).filter(f => f.type.startsWith('image/'));
+        e.target.value = '';
+        if (!files.length) return;
+        let slot = pastePendingUploadSlot >= 0 ? pastePendingUploadSlot : 0;
+        for (const f of files) {
+          if (slot >= 5) break;
+          const url = await compressImageDataUrl(await fileToCompressedDataUrl(f), 720, 0.84);
+          while (pasteChoiceImages.length <= slot) pasteChoiceImages.push(null);
+          pasteChoiceImages[slot] = url;
+          slot++;
+        }
+        pastePendingUploadSlot = -1;
+        renderPasteChips();
+        renderPasteChoiceImages();
+        showToast(`${Math.min(files.length, 5)}장의 선지 사진이 들어갔습니다.`, 'success');
       });
 
       const pz = document.getElementById('pastePhotoZone');
       const pInput = document.getElementById('pastePhotoInput');
-      pz.addEventListener('click', () => pInput.click());
+      pz.addEventListener('click', () => { pasteActiveChoiceSlot = -1; renderPasteChoiceImages(); pInput.click(); });
       pz.addEventListener('dragover', (e) => { e.preventDefault(); pz.classList.add('dragover'); });
       pz.addEventListener('dragleave', () => pz.classList.remove('dragover'));
       pz.addEventListener('drop', async (e) => {
@@ -7052,7 +7966,7 @@
         renderPasteGallery();
       });
 
-      // Global clipboard image paste (works in Quick Paste tab AND Edit Modal!)
+      // Global clipboard image paste (supports stem images AND photo-choice slots with auto-advance!)
       window.addEventListener('paste', async (e) => {
         const items = e.clipboardData?.items;
         if (!items) return;
@@ -7072,17 +7986,69 @@
 
         if (editOpen) {
           e.preventDefault();
-          for (const f of imgFiles) editImages.push(await fileToCompressedDataUrl(f));
-          renderEditGallery();
-          showToast('클립보드 사진이 편집 중인 카드에 추가되었습니다.', 'success');
+          if (editActiveChoicePasteSlot >= 0) {
+            let slot = editActiveChoicePasteSlot;
+            for (const f of imgFiles) {
+              if (slot >= 5) break;
+              const url = await compressImageDataUrl(await fileToCompressedDataUrl(f), 720, 0.84);
+              while (editChoiceImages.length <= slot) editChoiceImages.push(null);
+              editChoiceImages[slot] = url;
+              slot++;
+            }
+            const filledNum = Math.min(slot, 5);
+            editActiveChoicePasteSlot = slot < 5 ? slot : -1;
+            renderEditChoiceChips();
+            renderEditChoiceImages();
+            showToast(`${filledNum}번 선지 사진이 붙여넣어졌습니다.`, 'success');
+          } else {
+            for (const f of imgFiles) editImages.push(await fileToCompressedDataUrl(f));
+            renderEditGallery();
+            showToast('클립보드 사진이 편집 중인 카드에 추가되었습니다.', 'success');
+          }
         } else if (imgqTabVisible) {
           e.preventDefault();
-          handleQuestionImageFiles(imgFiles);
+          if (imgqActivePasteTarget && imgqPreviewCards[imgqActivePasteTarget.cardIdx]) {
+            const card = imgqPreviewCards[imgqActivePasteTarget.cardIdx];
+            card.choiceImages = Array.isArray(card.choiceImages) ? card.choiceImages : [];
+            card.choices = Array.isArray(card.choices) ? card.choices : [];
+            let slot = imgqActivePasteTarget.choiceIdx;
+            for (const f of imgFiles) {
+              if (slot >= 5) break;
+              const url = await compressImageDataUrl(await fileToCompressedDataUrl(f), 720, 0.84);
+              while (card.choiceImages.length <= slot) card.choiceImages.push(null);
+              while (card.choices.length <= slot) card.choices.push('');
+              card.choiceImages[slot] = url;
+              slot++;
+            }
+            const filledNum = Math.min(slot, 5);
+            imgqActivePasteTarget = slot < 5 ? { cardIdx: imgqActivePasteTarget.cardIdx, choiceIdx: slot } : null;
+            card._showChoiceImgEditor = true;
+            renderImgqPreview();
+            showToast(`${filledNum}번 선지 사진이 붙여넣어졌습니다.`, 'success');
+          } else {
+            handleQuestionImageFiles(imgFiles);
+          }
         } else if (pasteTabVisible) {
           e.preventDefault();
-          for (const f of imgFiles) pasteImages.push(await fileToCompressedDataUrl(f));
-          renderPasteGallery();
-          showToast('클립보드 사진이 첨부되었습니다.', 'success');
+          if (pasteActiveChoiceSlot >= 0) {
+            let slot = pasteActiveChoiceSlot;
+            for (const f of imgFiles) {
+              if (slot >= 5) break;
+              const url = await compressImageDataUrl(await fileToCompressedDataUrl(f), 720, 0.84);
+              while (pasteChoiceImages.length <= slot) pasteChoiceImages.push(null);
+              pasteChoiceImages[slot] = url;
+              slot++;
+            }
+            const filledNum = Math.min(slot, 5);
+            pasteActiveChoiceSlot = slot < 5 ? slot : -1;
+            renderPasteChips();
+            renderPasteChoiceImages();
+            showToast(`${filledNum}번 선지 사진이 붙여넣어졌습니다.`, 'success');
+          } else {
+            for (const f of imgFiles) pasteImages.push(await fileToCompressedDataUrl(f));
+            renderPasteGallery();
+            showToast('클립보드 사진이 첨부되었습니다.', 'success');
+          }
         }
       });
 
@@ -7108,7 +8074,7 @@
       // Edit Modal Actions
       document.getElementById('closeEditModal').addEventListener('click', closeEditModal);
       document.getElementById('cancelEditBtn').addEventListener('click', closeEditModal);
-      document.getElementById('editChoices').addEventListener('input', renderEditChoiceChips);
+      document.getElementById('editChoices').addEventListener('input', () => { renderEditChoiceChips(); renderEditChoiceImages(); });
       document.getElementById('editAnswer').addEventListener('input', renderEditChoiceChips);
       document.getElementById('editAddPhotoBtn').addEventListener('click', () => {
         document.getElementById('editPhotoInput').click();
@@ -7128,6 +8094,45 @@
           showToast('자른 사진이 추가되었습니다.', 'success');
         });
       });
+      document.getElementById('btnEditInitPhotoChoices').addEventListener('click', () => {
+        if (editChoiceImages.length < 5) {
+          while (editChoiceImages.length < 5) editChoiceImages.push(null);
+        }
+        editActiveChoicePasteSlot = 0;
+        renderEditChoiceChips();
+        renderEditChoiceImages();
+      });
+      document.getElementById('btnEditBulkChoicePhotos').addEventListener('click', () => {
+        editPendingChoiceUploadSlot = 0;
+        document.getElementById('editChoicePhotoInput').click();
+      });
+      document.getElementById('btnEditMoveToChoices').addEventListener('click', () => {
+        if (editImages.length < 2) return;
+        editChoiceImages = editImages.slice(0, 5);
+        editImages = [];
+        editActiveChoicePasteSlot = -1;
+        renderEditGallery();
+        renderEditChoiceChips();
+        renderEditChoiceImages();
+        showToast(`첨부 사진 ${editChoiceImages.length}장을 사진 선지 1-${editChoiceImages.length}번으로 옮겼습니다.`, 'success');
+      });
+      document.getElementById('editChoicePhotoInput').addEventListener('change', async (e) => {
+        const files = Array.from(e.target.files || []).filter(f => f.type.startsWith('image/'));
+        e.target.value = '';
+        if (!files.length) return;
+        let slot = editPendingChoiceUploadSlot >= 0 ? editPendingChoiceUploadSlot : 0;
+        for (const f of files) {
+          if (slot >= 5) break;
+          const url = await compressImageDataUrl(await fileToCompressedDataUrl(f), 720, 0.84);
+          while (editChoiceImages.length <= slot) editChoiceImages.push(null);
+          editChoiceImages[slot] = url;
+          slot++;
+        }
+        editPendingChoiceUploadSlot = -1;
+        renderEditChoiceChips();
+        renderEditChoiceImages();
+        showToast(`${Math.min(files.length, 5)}장의 선지 사진이 들어갔습니다.`, 'success');
+      });
       document.getElementById('saveEditBtn').addEventListener('click', async () => {
         const id = document.getElementById('editCardId').value;
         const c = allCards.find(x => x.id === id);
@@ -7136,16 +8141,17 @@
         c.answer = document.getElementById('editAnswer').value.trim();
         c.stem = document.getElementById('editStem').value.trim();
         c.explanation = document.getElementById('editExplain').value.trim();
-        c.choices = document.getElementById('editChoices').value
-          .split('\n')
-          .map(s => s.trim())
-          .filter(Boolean);
-        const validIndices = normalizeChoiceIndices(editAnswerChoiceIndices, c.choices.length);
+        const rawEditLines = getEditChoiceLines();
+        const norm = normalizeChoiceData(rawEditLines, editChoiceImages);
+        c.choices = norm.choices;
+        c.choiceImages = norm.choiceImages;
+        const totalChoices = getChoiceCount(c);
+        const validIndices = normalizeChoiceIndices(editAnswerChoiceIndices, totalChoices);
         if (validIndices.length) {
           c.answerChoiceIndices = validIndices;
           c.answerChoiceIndex = validIndices[0];
         } else {
-          const exactIdx = c.choices.findIndex(ch => ch === c.answer);
+          const exactIdx = c.choices.findIndex(ch => ch && ch === c.answer);
           c.answerChoiceIndices = exactIdx >= 0 ? [exactIdx] : [];
           c.answerChoiceIndex = exactIdx >= 0 ? exactIdx : -1;
         }
@@ -7369,7 +8375,7 @@
           return;
         }
 
-        const hasChoices = Array.isArray(currentCard.choices) && currentCard.choices.length > 0;
+        const hasChoices = getChoiceCount(currentCard) > 0;
 
         if (e.key === 'ArrowLeft') {
           e.preventDefault();
@@ -7400,7 +8406,7 @@
           renderStudyStage();
         } else if (!isRevealed && hasChoices && ['1', '2', '3', '4', '5'].includes(e.key)) {
           const idx = parseInt(e.key, 10) - 1;
-          if (idx < currentCard.choices.length) selectStudyChoice(idx);
+          if (idx < getChoiceCount(currentCard)) selectStudyChoice(idx);
         } else if (isRevealed && currentGradeResult === 'ungraded' && (e.key === '1' || e.key === '2')) {
           markManualAndNext(e.key === '2');
         }
