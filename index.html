@@ -1926,26 +1926,35 @@
           <span class="pill" id="geminiStatusPill">미설정</span>
         </div>
 
+        <div class="mb-2">
+          <label class="label">Gemini API Key (AIza...)</label>
+          <div class="row" style="gap: 8px; flex-wrap: nowrap;">
+            <input type="password" id="geminiApiKeyInput" class="input" placeholder="AIzaSy..." autocomplete="off" />
+            <button type="button" class="btn btn-sm" id="btnGeminiToggleKey" style="white-space: nowrap;">표시</button>
+            <button type="button" class="btn btn-sm" id="btnGeminiFetchModels" style="white-space: nowrap;" title="내 API 키로 사용 가능한 최신 모델 목록 불러오기">🔄 모델 목록</button>
+          </div>
+        </div>
+
         <div class="grid-2" style="gap: 12px;">
           <div>
-            <label class="label">Gemini API Key (AIza...)</label>
-            <div class="row" style="gap: 8px; flex-wrap: nowrap;">
-              <input type="password" id="geminiApiKeyInput" class="input" placeholder="AIzaSy..." autocomplete="off" />
-              <button type="button" class="btn btn-sm" id="btnGeminiToggleKey" style="white-space: nowrap;">표시</button>
-            </div>
+            <label class="label">✂️ 네모 탐지용 모델 (고성능 추천 · 1500px 고해상도)</label>
+            <select id="geminiDetectModelSelect" class="select">
+              <option value="gemini-3.5-flash">gemini-3.5-flash (기본 추천 - 정식 Flash 고정밀)</option>
+              <option value="gemini-2.5-pro">gemini-2.5-pro (Pro 최고 추론 - 복잡한 다단)</option>
+              <option value="gemini-2.5-flash">gemini-2.5-flash (정식 Flash 안정)</option>
+              <option value="gemini-3-pro-preview">gemini-3-pro-preview (Pro 프리뷰)</option>
+              <option value="gemini-3-flash-preview">gemini-3-flash-preview</option>
+            </select>
           </div>
           <div>
-            <label class="label">사용할 모델</label>
-            <div class="row" style="gap: 8px; flex-wrap: nowrap;">
-              <select id="geminiModelSelect" class="select">
-                <option value="gemini-3.5-flash">gemini-3.5-flash (기본 추천 - 최고 정밀도)</option>
-                <option value="gemini-2.5-flash">gemini-2.5-flash (고정밀 안정)</option>
-                <option value="gemini-3-flash-preview">gemini-3-flash-preview</option>
-                <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (한도 초과 시 보조)</option>
-                <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite (한도 초과 시 보조)</option>
-              </select>
-              <button type="button" class="btn btn-sm" id="btnGeminiFetchModels" style="white-space: nowrap;" title="내 API 키로 사용 가능한 최신 모델 목록 불러오기">🔄 목록</button>
-            </div>
+            <label class="label">📝 개별 OCR용 모델 (빠름 · 무료 한도 넉넉)</label>
+            <select id="geminiModelSelect" class="select">
+              <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (기본 추천 - 빠름·한도 넉넉)</option>
+              <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite (경량 안정)</option>
+              <option value="gemini-3.5-flash">gemini-3.5-flash (정식 Flash 고정밀)</option>
+              <option value="gemini-2.5-flash">gemini-2.5-flash (정식 Flash 안정)</option>
+              <option value="gemini-3-flash-preview">gemini-3-flash-preview</option>
+            </select>
           </div>
         </div>
 
@@ -2194,7 +2203,7 @@
         <div class="mc-loading-overlay" id="mcLoadingOverlay">
           <div class="mc-spinner"></div>
           <span id="mcLoadingText">✨ AI가 각 문항의 네모 영역을 자동으로 찾는 중입니다...</span>
-          <button type="button" class="btn btn-sm" id="btnMcCancelAi" style="margin-left: 6px; padding: 3px 9px; font-size: 0.78rem;">취소</button>
+          <button type="button" class="btn btn-warning btn-sm" id="btnMcCancelAi" style="margin-left: 6px; padding: 4px 11px; font-size: 0.78rem; font-weight: 800;">⏹️ 중단 · 직접 그리기</button>
         </div>
         <div class="mc-stage" id="mcStage">
           <img id="mcImg" alt="문항 지정 원본 이미지" />
@@ -3755,15 +3764,26 @@
       };
     }
 
-    /* ---- Gemini Vision API Config & Caller ---- */
+    /* ---- Gemini Vision API Config & Caller (Detect vs OCR Split) ---- */
     const GEMINI_CFG_KEY = 'medsnap_gemini_cfg_v1';
-    const DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash';
-    const GEMINI_FALLBACK_CHAIN = [
+    const DEFAULT_DETECT_MODEL = 'gemini-3.5-flash';
+    const DEFAULT_OCR_MODEL = 'gemini-3.5-flash-lite';
+    const DEFAULT_GEMINI_MODEL = DEFAULT_OCR_MODEL;
+    const GEMINI_DETECT_FALLBACK_CHAIN = [
       'gemini-3.5-flash',
+      'gemini-2.5-pro',
       'gemini-2.5-flash',
+      'gemini-3-pro-preview',
       'gemini-3-flash-preview',
       'gemini-3.5-flash-lite',
       'gemini-2.5-flash-lite'
+    ];
+    const GEMINI_OCR_FALLBACK_CHAIN = [
+      'gemini-3.5-flash-lite',
+      'gemini-2.5-flash-lite',
+      'gemini-3.5-flash',
+      'gemini-2.5-flash',
+      'gemini-3-flash-preview'
     ];
 
     function loadGeminiConfig() {
@@ -3771,14 +3791,25 @@
         const raw = localStorage.getItem(GEMINI_CFG_KEY);
         if (!raw) return null;
         const cfg = JSON.parse(raw);
-        // One-time auto-upgrade from old flash-lite default to higher-tier Flash
-        if (cfg && cfg.apiKey && !localStorage.getItem('medsnap_flash_upgrade_v1')) {
-          localStorage.setItem('medsnap_flash_upgrade_v1', '1');
-          if (!cfg.model || /flash-lite/i.test(cfg.model)) {
-            cfg.model = DEFAULT_GEMINI_MODEL;
-            localStorage.setItem(GEMINI_CFG_KEY, JSON.stringify(cfg));
+        if (!cfg) return null;
+        // One-time migration to split detectModel (high accuracy) and ocrModel (fast flash-lite)
+        let changed = false;
+        if (cfg.apiKey && !localStorage.getItem('medsnap_split_models_v1')) {
+          localStorage.setItem('medsnap_split_models_v1', '1');
+          const prev = String(cfg.model || '').replace(/^models\//, '').trim();
+          if (!cfg.detectModel) {
+            cfg.detectModel = (prev && !/flash-lite/i.test(prev)) ? prev : DEFAULT_DETECT_MODEL;
+            changed = true;
+          }
+          if (!cfg.ocrModel) {
+            cfg.ocrModel = DEFAULT_OCR_MODEL;
+            cfg.model = cfg.ocrModel;
+            changed = true;
           }
         }
+        if (!cfg.detectModel) cfg.detectModel = DEFAULT_DETECT_MODEL;
+        if (!cfg.ocrModel) cfg.ocrModel = (cfg.model && /flash-lite/i.test(cfg.model)) ? cfg.model : DEFAULT_OCR_MODEL;
+        if (changed) localStorage.setItem(GEMINI_CFG_KEY, JSON.stringify(cfg));
         return cfg;
       } catch (_) {
         return null;
@@ -3786,11 +3817,17 @@
     }
 
     function saveGeminiConfig(cfg) {
-      localStorage.setItem(GEMINI_CFG_KEY, JSON.stringify(cfg));
+      const normalized = {
+        ...cfg,
+        detectModel: String(cfg.detectModel || DEFAULT_DETECT_MODEL).replace(/^models\//, ''),
+        ocrModel: String(cfg.ocrModel || cfg.model || DEFAULT_OCR_MODEL).replace(/^models\//, '')
+      };
+      normalized.model = normalized.ocrModel;
+      localStorage.setItem(GEMINI_CFG_KEY, JSON.stringify(normalized));
     }
 
-    function ensureModelOption(modelName, labelSuffix = '') {
-      const sel = document.getElementById('geminiModelSelect');
+    function ensureModelOption(modelName, labelSuffix = '', selectId = 'geminiModelSelect') {
+      const sel = document.getElementById(selectId);
       if (!sel || !modelName) return;
       const clean = String(modelName).replace(/^models\//, '');
       let opt = Array.from(sel.options).find(o => o.value === clean);
@@ -3812,18 +3849,23 @@
 
       if (cfg && cfg.apiKey) {
         document.getElementById('geminiApiKeyInput').value = cfg.apiKey;
-        const mLabel = (cfg.model || DEFAULT_GEMINI_MODEL).replace(/^models\//, '');
-        ensureModelOption(mLabel);
+        const detLabel = (cfg.detectModel || DEFAULT_DETECT_MODEL).replace(/^models\//, '');
+        const ocrLabel = (cfg.ocrModel || DEFAULT_OCR_MODEL).replace(/^models\//, '');
+        ensureModelOption(detLabel, '', 'geminiDetectModelSelect');
+        ensureModelOption(ocrLabel, '', 'geminiModelSelect');
+        const detShort = detLabel.replace(/^gemini-/, '');
+        const ocrShort = ocrLabel.replace(/^gemini-/, '');
         statusPill.className = 'pill pill-green';
-        statusPill.textContent = `✨ 연결됨 (${mLabel})`;
+        statusPill.textContent = `✨ 연결됨 (탐지 ${detShort} · OCR ${ocrShort})`;
         imgqBadge.className = 'pill pill-green';
-        imgqBadge.textContent = `✨ Gemini 연결됨 (${mLabel})`;
-        meta.textContent = `현재 모델: ${mLabel} · API 키가 이 기기 브라우저에 안전하게 저장되어 있습니다.`;
+        imgqBadge.textContent = `✨ 탐지:${detShort} · OCR:${ocrShort}`;
+        meta.textContent = `네모 탐지: ${detLabel} (1500px 고해상도) · 개별 OCR: ${ocrLabel} · API 키는 현재 기기 브라우저에만 저장됩니다.`;
         if (engineSel && !localStorage.getItem('medsnap_ocr_engine_manual')) {
           engineSel.value = 'gemini';
         }
       } else {
-        ensureModelOption(DEFAULT_GEMINI_MODEL);
+        ensureModelOption(DEFAULT_DETECT_MODEL, '', 'geminiDetectModelSelect');
+        ensureModelOption(DEFAULT_OCR_MODEL, '', 'geminiModelSelect');
         statusPill.className = 'pill';
         statusPill.textContent = '미설정';
         imgqBadge.className = 'pill pill-amber';
@@ -3866,20 +3908,31 @@
         .map(m => String(m.name || '').replace(/^models\//, ''))
         .filter(name => /^gemini-/i.test(name) && !/(embedding|tts|audio|live|imagen|veo|robotics)/i.test(name));
 
-      // Sort: prefer newest full Flash models first, then Flash-Lite
+      return Array.from(new Set(models));
+    }
+
+    function sortModelsForTask(models, taskType) {
+      const list = [...(models || [])];
       const score = (n) => {
         let s = 0;
-        if (n === DEFAULT_GEMINI_MODEL) s += 1000;
         const ver = n.match(/gemini-(\d+(?:\.\d+)?)/i);
         if (ver) s += parseFloat(ver[1]) * 100;
-        if (/flash-lite/i.test(n)) s += 35;
-        else if (/flash/i.test(n)) s += 70;
-        else if (/pro/i.test(n)) s += 20;
+        if (taskType === 'detect') {
+          if (n === DEFAULT_DETECT_MODEL) s += 1000;
+          if (/pro/i.test(n)) s += 85;
+          else if (/flash-lite/i.test(n)) s += 20;
+          else if (/flash/i.test(n)) s += 80;
+        } else {
+          if (n === DEFAULT_OCR_MODEL) s += 1000;
+          if (/flash-lite/i.test(n)) s += 90;
+          else if (/flash/i.test(n)) s += 55;
+          else if (/pro/i.test(n)) s += 15;
+        }
         if (/latest|preview/i.test(n)) s -= 4;
         return s;
       };
-      models.sort((a, b) => score(b) - score(a));
-      return Array.from(new Set(models));
+      list.sort((a, b) => score(b) - score(a));
+      return list;
     }
 
     async function refreshGeminiModelDropdown(showFeedback = true) {
@@ -3893,19 +3946,30 @@
       btn.disabled = true;
       btn.textContent = '⏳';
       try {
-        const list = await fetchAvailableGeminiModels(apiKey);
-        if (!list.length) {
+        const rawList = await fetchAvailableGeminiModels(apiKey);
+        if (!rawList.length) {
           if (showFeedback) showToast('사용 가능한 Gemini 모델을 찾지 못했습니다.', 'error');
           return [];
         }
-        const sel = document.getElementById('geminiModelSelect');
-        const prevVal = sel.value;
-        sel.innerHTML = list
-          .map((m, idx) => `<option value="${escapeHtml(m)}">${escapeHtml(m)}${idx === 0 ? ' (추천)' : ''}</option>`)
+        const detectSorted = sortModelsForTask(rawList, 'detect');
+        const ocrSorted = sortModelsForTask(rawList, 'ocr');
+
+        const detSel = document.getElementById('geminiDetectModelSelect');
+        const prevDet = detSel.value;
+        detSel.innerHTML = detectSorted
+          .map((m, idx) => `<option value="${escapeHtml(m)}">${escapeHtml(m)}${idx === 0 ? ' (탐지 추천)' : ''}</option>`)
           .join('');
-        sel.value = list.includes(prevVal) ? prevVal : list[0];
-        if (showFeedback) showToast(`사용 가능한 모델 ${list.length}개를 불러왔습니다.`, 'success');
-        return list;
+        detSel.value = detectSorted.includes(prevDet) ? prevDet : detectSorted[0];
+
+        const ocrSel = document.getElementById('geminiModelSelect');
+        const prevOcr = ocrSel.value;
+        ocrSel.innerHTML = ocrSorted
+          .map((m, idx) => `<option value="${escapeHtml(m)}">${escapeHtml(m)}${idx === 0 ? ' (OCR 추천)' : ''}</option>`)
+          .join('');
+        ocrSel.value = ocrSorted.includes(prevOcr) ? prevOcr : ocrSorted[0];
+
+        if (showFeedback) showToast(`사용 가능한 모델 ${rawList.length}개를 탐지/OCR 목록에 불러왔습니다.`, 'success');
+        return ocrSorted;
       } catch (err) {
         if (showFeedback) showToast(err.message, 'error');
         return [];
@@ -3946,7 +4010,8 @@
 
     async function testAndSaveGeminiKey() {
       const apiKey = document.getElementById('geminiApiKeyInput').value.trim();
-      let model = (document.getElementById('geminiModelSelect').value || DEFAULT_GEMINI_MODEL).replace(/^models\//, '');
+      let detectModel = (document.getElementById('geminiDetectModelSelect').value || DEFAULT_DETECT_MODEL).replace(/^models\//, '');
+      let ocrModel = (document.getElementById('geminiModelSelect').value || DEFAULT_OCR_MODEL).replace(/^models\//, '');
       if (!apiKey) {
         showToast('Gemini API 키를 입력해 주세요.', 'error');
         return;
@@ -3957,9 +4022,9 @@
       btn.textContent = '⏳ 연결 확인 중...';
 
       try {
-        let workingModel = null;
+        let workingOcr = null;
         try {
-          workingModel = await pingGeminiModel(apiKey, model);
+          workingOcr = await pingGeminiModel(apiKey, ocrModel);
         } catch (firstErr) {
           const isModelDeprecated =
             firstErr.status === 404 ||
@@ -3970,42 +4035,60 @@
               throw new Error(`API 키 인증 실패 (${firstErr.status}): ${firstErr.message}`);
             }
             if (firstErr.status === 429) {
-              throw new Error('요청 한도 초과(429): 잠시 후 다시 시도하거나 다른 Flash 모델을 선택해 보세요.');
+              throw new Error('요청 한도 초과(429): 잠시 후 다시 시도하거나 다른 모델을 선택해 보세요.');
             }
             throw firstErr;
           }
 
-          // Auto-recover: try suggested model from Google error message, then available models list
           const candidates = [];
           const suggested = parseSuggestedModelFromError(firstErr.message);
-          if (suggested && suggested !== model) candidates.push(suggested);
-          if (!candidates.includes(DEFAULT_GEMINI_MODEL) && model !== DEFAULT_GEMINI_MODEL) {
-            candidates.push(DEFAULT_GEMINI_MODEL);
+          if (suggested && suggested !== ocrModel) candidates.push(suggested);
+          for (const m of GEMINI_OCR_FALLBACK_CHAIN) {
+            if (m !== ocrModel && !candidates.includes(m)) candidates.push(m);
           }
 
           const avail = await refreshGeminiModelDropdown(false);
           for (const m of avail.slice(0, 4)) {
-            if (m !== model && !candidates.includes(m)) candidates.push(m);
+            if (m !== ocrModel && !candidates.includes(m)) candidates.push(m);
           }
 
           let lastErr = firstErr;
           for (const cand of candidates) {
             try {
-              workingModel = await pingGeminiModel(apiKey, cand);
-              ensureModelOption(workingModel, '자동 선택');
+              workingOcr = await pingGeminiModel(apiKey, cand);
+              ensureModelOption(workingOcr, '자동 선택', 'geminiModelSelect');
               break;
             } catch (e) {
               lastErr = e;
             }
           }
-          if (!workingModel) throw lastErr;
+          if (!workingOcr) throw lastErr;
         }
 
-        saveGeminiConfig({ apiKey, model: workingModel });
+        // Also verify detectModel if different from workingOcr (only auto-replace on 404/deprecated)
+        let workingDetect = detectModel;
+        if (detectModel !== workingOcr) {
+          try {
+            workingDetect = await pingGeminiModel(apiKey, detectModel);
+          } catch (detErr) {
+            if (detErr.status === 404 || /no longer available|not found|deprecated/i.test(detErr.message || '')) {
+              const detCands = GEMINI_DETECT_FALLBACK_CHAIN.filter(m => m !== detectModel);
+              for (const cand of detCands) {
+                try {
+                  workingDetect = await pingGeminiModel(apiKey, cand);
+                  ensureModelOption(workingDetect, '자동 선택', 'geminiDetectModelSelect');
+                  break;
+                } catch (_) {}
+              }
+            }
+          }
+        }
+
+        saveGeminiConfig({ apiKey, detectModel: workingDetect, ocrModel: workingOcr });
         localStorage.removeItem('medsnap_ocr_engine_manual');
         document.getElementById('imgqOcrEngine').value = 'gemini';
         renderGeminiUI();
-        showToast(`✨ Gemini API (${workingModel}) 연결 및 저장 완료!`, 'success');
+        showToast(`✨ 연결 완료! (탐지: ${workingDetect.replace(/^gemini-/, '')} · OCR: ${workingOcr.replace(/^gemini-/, '')})`, 'success');
       } catch (err) {
         showToast(err.message, 'error');
       } finally {
@@ -4255,7 +4338,7 @@
     }
 
     const geminiModelCooldowns = new Map(); // modelName -> expireTimestampMs
-    let geminiLastWorkingModel = null;
+    const geminiLastWorkingByTask = { detect: null, ocr: null };
 
     function markModelCooldown(modelName, durationMs = 90000) {
       if (!modelName) return;
@@ -4334,33 +4417,39 @@
       }
     }
 
-    function buildGeminiTryModels(preferredModel) {
+    function buildGeminiTryModels(preferredModel, taskType = 'ocr') {
+      const chain = taskType === 'detect' ? GEMINI_DETECT_FALLBACK_CHAIN : GEMINI_OCR_FALLBACK_CHAIN;
+      const lastWorking = geminiLastWorkingByTask[taskType] || null;
       const base = [];
       const add = (m) => {
         const clean = String(m || '').replace(/^models\//, '').trim();
         if (clean && !base.includes(clean)) base.push(clean);
       };
       add(preferredModel);
-      if (geminiLastWorkingModel && !isModelCoolingDown(geminiLastWorkingModel)) {
-        add(geminiLastWorkingModel);
+      if (lastWorking && !isModelCoolingDown(lastWorking)) {
+        add(lastWorking);
       }
-      for (const m of GEMINI_FALLBACK_CHAIN) add(m);
+      for (const m of chain) add(m);
 
-      // Try healthy (non-cooled-down) models FIRST, keeping recently working model near front; try cooled-down ones last
+      // Try healthy (non-cooled-down) models FIRST; only promote task-specific lastWorking when preferredModel is cooling down
       const healthy = base.filter(m => !isModelCoolingDown(m));
       const cooled = base.filter(m => isModelCoolingDown(m));
-      if (geminiLastWorkingModel && healthy.includes(geminiLastWorkingModel) && isModelCoolingDown(preferredModel)) {
-        const idx = healthy.indexOf(geminiLastWorkingModel);
+      if (lastWorking && healthy.includes(lastWorking) && isModelCoolingDown(preferredModel)) {
+        const idx = healthy.indexOf(lastWorking);
         if (idx > 0) {
           healthy.splice(idx, 1);
-          healthy.unshift(geminiLastWorkingModel);
+          healthy.unshift(lastWorking);
         }
       }
       return [...healthy, ...cooled];
     }
 
     async function callGeminiJsonWithFallback(cfg, parts, responseSchema, ctrlOpts = {}) {
-      const tryModels = buildGeminiTryModels(cfg.model || DEFAULT_GEMINI_MODEL);
+      const taskType = ctrlOpts.taskType === 'detect' ? 'detect' : 'ocr';
+      const preferredModel = taskType === 'detect'
+        ? (cfg.detectModel || DEFAULT_DETECT_MODEL)
+        : (cfg.ocrModel || cfg.model || DEFAULT_OCR_MODEL);
+      const tryModels = buildGeminiTryModels(preferredModel, taskType);
       const signal = ctrlOpts.signal || null;
       const perReqTimeoutMs = ctrlOpts.perReqTimeoutMs || 16000;
       const maxTotalMs = ctrlOpts.maxTotalMs || 32000;
@@ -4476,7 +4565,7 @@
               const fbData = await fallbackRes.json();
               const fbText = fbData?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
               if (fbText) {
-                geminiLastWorkingModel = modelName;
+                geminiLastWorkingByTask[taskType] = modelName;
                 geminiModelCooldowns.delete(modelName);
                 return { parsed: extractJsonObject(fbText), usedModel: modelName };
               }
@@ -4494,10 +4583,11 @@
           lastErr = new Error('Gemini가 빈 응답을 반환했습니다.');
           continue;
         }
-        geminiLastWorkingModel = modelName;
+        geminiLastWorkingByTask[taskType] = modelName;
         geminiModelCooldowns.delete(modelName);
         if (mIdx > 0 && lastErr && /not found|available|deprecated/i.test(lastErr.message || '')) {
-          cfg.model = modelName;
+          if (taskType === 'detect') cfg.detectModel = modelName;
+          else cfg.ocrModel = modelName;
           saveGeminiConfig(cfg);
           renderGeminiUI();
         }
@@ -4639,6 +4729,7 @@
         ],
         schema,
         {
+          taskType: 'ocr',
           signal: options.signal || null,
           perReqTimeoutMs: options.perReqTimeoutMs || 16000,
           maxTotalMs: options.maxTotalMs || 32000,
@@ -4953,10 +5044,11 @@
     }
 
     let mcAiAbortCtrl = null;
-    async function callGeminiDetectQuestionBoxes(imgEl, cfg, signal) {
+    async function callGeminiDetectQuestionBoxes(imgEl, cfg, signal, onModelTry) {
       const natW = imgEl.naturalWidth || imgEl.width;
       const natH = imgEl.naturalHeight || imgEl.height;
-      const maxSide = 1600;
+      // Keep high resolution (1500px / JPEG 0.86) so small question numbers and tight column borders are accurately detected
+      const maxSide = 1500;
       let cw = natW, ch = natH;
       if (cw > maxSide || ch > maxSide) {
         if (cw >= ch) { ch = Math.round((ch * maxSide) / cw); cw = maxSide; }
@@ -4999,14 +5091,14 @@
         required: ['questions']
       };
 
-      const { parsed } = await callGeminiJsonWithFallback(
+      const { parsed, usedModel } = await callGeminiJsonWithFallback(
         cfg,
         [
           { text: prompt },
           { inline_data: { mime_type: 'image/jpeg', data: base64Data } }
         ],
         schema,
-        { signal, perReqTimeoutMs: 20000, maxTotalMs: 36000 }
+        { taskType: 'detect', signal, perReqTimeoutMs: 20000, maxTotalMs: 38000, onModelTry }
       );
 
       let rawList = [];
@@ -5032,18 +5124,21 @@
       }
 
       if (cleanBoxes.length > 0) {
-        return sortMcBoxesReadingOrder(cleanBoxes);
+        return { boxes: sortMcBoxesReadingOrder(cleanBoxes), usedModel };
       }
 
       // Fallback: locally detect vertical columns so user at least gets instant column boxes instead of 0
       const localCols = detectVerticalColumnsFromCanvas(c);
-      return localCols.map(col => ({
-        x0: col.x0 / cw,
-        y0: col.y0 / ch,
-        x1: col.x1 / cw,
-        y1: col.y1 / ch,
-        qnum: ''
-      }));
+      return {
+        boxes: localCols.map(col => ({
+          x0: col.x0 / cw,
+          y0: col.y0 / ch,
+          x1: col.x1 / cw,
+          y1: col.y1 / ch,
+          qnum: ''
+        })),
+        usedModel: '로컬 단 분할'
+      };
     }
 
     function setMcAiLoading(busy, text) {
@@ -5075,9 +5170,24 @@
       }
 
       mcAiAbortCtrl = new AbortController();
-      setMcAiLoading(true, `✨ AI가 [${pg.name}]에서 문항별 네모 영역을 자동으로 찾는 중입니다...`);
+      const startMs = Date.now();
+      let activeModelShort = (cfg.detectModel || DEFAULT_DETECT_MODEL).replace(/^gemini-/, '');
+      const updateMcStatus = () => {
+        const sec = Math.floor((Date.now() - startMs) / 1000);
+        const txtEl = document.getElementById('mcLoadingText');
+        if (txtEl) {
+          txtEl.textContent = `✨ [${pg.name}] ${activeModelShort} 고해상도 네모 탐지 중...${sec >= 2 ? ` (${sec}초)` : ''}`;
+        }
+      };
+      setMcAiLoading(true, `✨ [${pg.name}] ${activeModelShort} 고해상도 네모 탐지 중...`);
+      const mcTimer = setInterval(updateMcStatus, 1000);
       try {
-        const detected = await callGeminiDetectQuestionBoxes(pg.imgEl, cfg, mcAiAbortCtrl.signal);
+        const resDet = await callGeminiDetectQuestionBoxes(pg.imgEl, cfg, mcAiAbortCtrl.signal, (mName) => {
+          activeModelShort = String(mName || '').replace(/^gemini-/, '');
+          updateMcStatus();
+        });
+        const detected = Array.isArray(resDet) ? resDet : (resDet?.boxes || []);
+        const usedLabel = resDet?.usedModel ? String(resDet.usedModel).replace(/^gemini-/, '') : activeModelShort;
         // Check if modal is still open on the same session
         if (!mcPages[pageIdx] || mcPages[pageIdx] !== pg) return;
 
@@ -5087,18 +5197,19 @@
           pg.boxes = detected;
           mcSelectedBox = -1;
           renderMcPage();
-          showToast(`✨ AI가 ${detected.length}개 문항을 자동으로 찾았습니다. 어긋난 네모만 드래그해 수정하세요.`, 'success');
+          showToast(`✨ ${usedLabel}가 ${detected.length}개 문항을 자동으로 찾았습니다. 어긋난 네모만 드래그해 수정하세요.`, 'success');
         } else {
           showToast('AI가 문항 영역을 찾지 못했습니다. 직접 드래그해 네모를 그려주세요.', 'info');
         }
       } catch (err) {
         if (err && (err.code === 'ABORTED' || err.code === 'USER_STOP')) {
-          showToast('AI 자동 탐지를 취소했습니다. 직접 드래그해 네모를 그려주세요.', 'info');
+          showToast('AI 자동 탐지를 중단했습니다. 직접 드래그해 네모를 그려주세요.', 'info');
         } else {
           console.error(err);
-          showToast('AI 문항 탐지 오류: ' + err.message, 'error');
+          showToast('AI 문항 탐지 지연/오류: ' + err.message + ' (직접 드래그하거나 다시 시도하세요)', 'error');
         }
       } finally {
+        clearInterval(mcTimer);
         mcAiAbortCtrl = null;
         setMcAiLoading(false);
       }
@@ -5874,7 +5985,7 @@
 
               imgqItemAbortCtrl = new AbortController();
               const itemStartMs = Date.now();
-              let activeModelShort = (geminiCfg.model || DEFAULT_GEMINI_MODEL).replace(/^gemini-/, '');
+              let activeModelShort = (geminiCfg.ocrModel || geminiCfg.model || DEFAULT_OCR_MODEL).replace(/^gemini-/, '');
               const updateLiveText = () => {
                 const sec = Math.floor((Date.now() - itemStartMs) / 1000);
                 pText.textContent = `${passTag}[${fname}] (${i + 1} / ${passItems.length}) ✨ ${activeModelShort} 인식 중...${sec >= 2 ? ` (${sec}초)` : ''}`;
@@ -9235,10 +9346,20 @@
           btn.textContent = '표시';
         }
       });
+      document.getElementById('geminiDetectModelSelect').addEventListener('change', () => {
+        const cfg = loadGeminiConfig();
+        if (cfg && cfg.apiKey) {
+          cfg.detectModel = document.getElementById('geminiDetectModelSelect').value;
+          geminiLastWorkingByTask.detect = null;
+          saveGeminiConfig(cfg);
+          renderGeminiUI();
+        }
+      });
       document.getElementById('geminiModelSelect').addEventListener('change', () => {
         const cfg = loadGeminiConfig();
         if (cfg && cfg.apiKey) {
-          cfg.model = document.getElementById('geminiModelSelect').value;
+          cfg.ocrModel = document.getElementById('geminiModelSelect').value;
+          geminiLastWorkingByTask.ocr = null;
           saveGeminiConfig(cfg);
           renderGeminiUI();
         }
