@@ -1719,6 +1719,13 @@
             <div class="progress-bar-bg">
               <div class="progress-bar-fill" id="imgqProgressBar"></div>
             </div>
+            <div class="row-between mt-1" id="imgqProgressControls" style="gap: 8px; display: none;">
+              <span id="imgqProgressSub" style="font-size: 0.78rem; color: var(--text-muted);">응답이 느리면 30초 후 자동 보류되거나 아래 버튼으로 즉시 건너뛸 수 있습니다.</span>
+              <div class="row" style="gap: 6px;">
+                <button type="button" class="btn btn-warning btn-sm" id="btnImgqSkipCurrent">⏭️ 이 문항 보류 (다음으로)</button>
+                <button type="button" class="btn btn-danger btn-sm" id="btnImgqStopBatch">⏹️ 여기서 멈추기</button>
+              </div>
+            </div>
           </div>
         </div>
 
@@ -2187,6 +2194,7 @@
         <div class="mc-loading-overlay" id="mcLoadingOverlay">
           <div class="mc-spinner"></div>
           <span id="mcLoadingText">✨ AI가 각 문항의 네모 영역을 자동으로 찾는 중입니다...</span>
+          <button type="button" class="btn btn-sm" id="btnMcCancelAi" style="margin-left: 6px; padding: 3px 9px; font-size: 0.78rem;">취소</button>
         </div>
         <div class="mc-stage" id="mcStage">
           <img id="mcImg" alt="문항 지정 원본 이미지" />
@@ -4246,23 +4254,135 @@
       return localResult || { choiceIndices: [], method: 'ambiguous' };
     }
 
-    function buildGeminiTryModels(preferredModel) {
-      const list = [];
-      const add = (m) => {
-        const clean = String(m || '').replace(/^models\//, '').trim();
-        if (clean && !list.includes(clean)) list.push(clean);
-      };
-      add(preferredModel);
-      for (const m of GEMINI_FALLBACK_CHAIN) add(m);
-      return list;
+    const geminiModelCooldowns = new Map(); // modelName -> expireTimestampMs
+    let geminiLastWorkingModel = null;
+
+    function markModelCooldown(modelName, durationMs = 90000) {
+      if (!modelName) return;
+      geminiModelCooldowns.set(modelName, Date.now() + durationMs);
     }
 
-    async function callGeminiJsonWithFallback(cfg, parts, responseSchema) {
+    function isModelCoolingDown(modelName) {
+      const exp = geminiModelCooldowns.get(modelName);
+      if (!exp) return false;
+      if (Date.now() >= exp) {
+        geminiModelCooldowns.delete(modelName);
+        return false;
+      }
+      return true;
+    }
+
+    function abortableSleepMs(ms, signal) {
+      return new Promise((resolve, reject) => {
+        if (signal && signal.aborted) {
+          const e = new Error('사용자가 취소했습니다.');
+          e.code = signal.reason || 'ABORTED';
+          reject(e);
+          return;
+        }
+        const onAbort = () => {
+          clearTimeout(t);
+          const e = new Error('사용자가 취소했습니다.');
+          e.code = (signal && signal.reason) || 'ABORTED';
+          reject(e);
+        };
+        const t = setTimeout(() => {
+          if (signal) signal.removeEventListener('abort', onAbort);
+          resolve();
+        }, ms);
+        if (signal) signal.addEventListener('abort', onAbort, { once: true });
+      });
+    }
+
+    async function fetchWithTimeoutAndSignal(url, init, timeoutMs, externalSignal) {
+      if (externalSignal && externalSignal.aborted) {
+        const e = new Error('요청이 중단되었습니다.');
+        e.code = externalSignal.reason || 'ABORTED';
+        throw e;
+      }
+      const ctrl = new AbortController();
+      let timedOut = false;
+      const timer = setTimeout(() => {
+        timedOut = true;
+        ctrl.abort();
+      }, timeoutMs);
+
+      const onExtAbort = () => {
+        ctrl.abort();
+      };
+      if (externalSignal) {
+        externalSignal.addEventListener('abort', onExtAbort, { once: true });
+      }
+
+      try {
+        return await fetch(url, { ...init, signal: ctrl.signal });
+      } catch (err) {
+        if (externalSignal && externalSignal.aborted) {
+          const e = new Error('요청이 중단되었습니다.');
+          e.code = externalSignal.reason || 'ABORTED';
+          throw e;
+        }
+        if (timedOut) {
+          const e = new Error(`응답 시간 초과 (${Math.round(timeoutMs / 1000)}초)`);
+          e.code = 'TIMEOUT';
+          throw e;
+        }
+        throw err;
+      } finally {
+        clearTimeout(timer);
+        if (externalSignal) externalSignal.removeEventListener('abort', onExtAbort);
+      }
+    }
+
+    function buildGeminiTryModels(preferredModel) {
+      const base = [];
+      const add = (m) => {
+        const clean = String(m || '').replace(/^models\//, '').trim();
+        if (clean && !base.includes(clean)) base.push(clean);
+      };
+      add(preferredModel);
+      if (geminiLastWorkingModel && !isModelCoolingDown(geminiLastWorkingModel)) {
+        add(geminiLastWorkingModel);
+      }
+      for (const m of GEMINI_FALLBACK_CHAIN) add(m);
+
+      // Try healthy (non-cooled-down) models FIRST, keeping recently working model near front; try cooled-down ones last
+      const healthy = base.filter(m => !isModelCoolingDown(m));
+      const cooled = base.filter(m => isModelCoolingDown(m));
+      if (geminiLastWorkingModel && healthy.includes(geminiLastWorkingModel) && isModelCoolingDown(preferredModel)) {
+        const idx = healthy.indexOf(geminiLastWorkingModel);
+        if (idx > 0) {
+          healthy.splice(idx, 1);
+          healthy.unshift(geminiLastWorkingModel);
+        }
+      }
+      return [...healthy, ...cooled];
+    }
+
+    async function callGeminiJsonWithFallback(cfg, parts, responseSchema, ctrlOpts = {}) {
       const tryModels = buildGeminiTryModels(cfg.model || DEFAULT_GEMINI_MODEL);
+      const signal = ctrlOpts.signal || null;
+      const perReqTimeoutMs = ctrlOpts.perReqTimeoutMs || 16000;
+      const maxTotalMs = ctrlOpts.maxTotalMs || 32000;
+      const onModelTry = typeof ctrlOpts.onModelTry === 'function' ? ctrlOpts.onModelTry : null;
+      const startedAt = Date.now();
       let lastErr = null;
 
       for (let mIdx = 0; mIdx < tryModels.length; mIdx++) {
+        if (signal && signal.aborted) {
+          const e = new Error('요청이 중단되었습니다.');
+          e.code = signal.reason || 'ABORTED';
+          throw e;
+        }
+        const elapsed = Date.now() - startedAt;
+        if (mIdx > 0 && elapsed >= maxTotalMs) {
+          const e = new Error(`응답 지연 (${Math.round(elapsed / 1000)}초 초과) - 자동 보류됨`);
+          e.code = 'TIMEOUT';
+          throw e;
+        }
+
         const modelName = tryModels[mIdx];
+        if (onModelTry) onModelTry(modelName);
         const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
         const genConfig = {
           temperature: 0.1,
@@ -4275,105 +4395,113 @@
           generationConfig: genConfig
         });
 
-        let hadTransient = false;
-        for (let attempt = 0; attempt < 2; attempt++) {
-          let res;
-          try {
-            res = await fetch(url, {
+        const remainingMs = Math.max(8000, maxTotalMs - (Date.now() - startedAt));
+        const reqTimeout = Math.min(perReqTimeoutMs, remainingMs);
+
+        let res;
+        try {
+          res = await fetchWithTimeoutAndSignal(
+            url,
+            {
               method: 'POST',
               headers: { 'Content-Type': 'application/json' },
               body
-            });
-          } catch (netErr) {
-            lastErr = new Error('네트워크 연결 오류: ' + (netErr?.message || '요청 실패'));
-            hadTransient = true;
-            if (attempt === 0) {
-              await sleepMs(2000);
-              continue;
-            }
-            break;
+            },
+            reqTimeout,
+            signal
+          );
+        } catch (netErr) {
+          if (netErr && (netErr.code === 'USER_SKIP' || netErr.code === 'USER_STOP' || netErr.code === 'ABORTED')) {
+            throw netErr;
+          }
+          if (netErr && netErr.code === 'TIMEOUT') {
+            markModelCooldown(modelName, 90000);
+            lastErr = new Error(`${modelName.replace(/^gemini-/, '')} 응답 시간 초과`);
+            lastErr.code = 'TIMEOUT';
+            continue; // immediately try next fallback model!
+          }
+          markModelCooldown(modelName, 45000);
+          lastErr = new Error('네트워크 연결 오류: ' + (netErr?.message || '요청 실패'));
+          continue;
+        }
+
+        if (res.status === 429) {
+          markModelCooldown(modelName, 75000);
+          lastErr = new Error(`요청 한도 초과(429, ${modelName.replace(/^gemini-/, '')})`);
+          continue; // immediately try next model instead of stalling!
+        }
+
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          const msg = errData?.error?.message || `HTTP ${res.status}`;
+          const isModelIssue =
+            res.status === 404 ||
+            /no longer available|not found|deprecated|update your code/i.test(msg);
+          const isOverload =
+            res.status === 503 ||
+            res.status === 500 ||
+            res.status === 502 ||
+            res.status === 504 ||
+            /high demand|overloaded|temporarily unavailable|unavailable|try again|resource exhausted/i.test(msg);
+
+          if (isOverload) {
+            markModelCooldown(modelName, 90000);
+            lastErr = new Error(`서버 혼잡(${res.status}, ${modelName.replace(/^gemini-/, '')})`);
+            continue; // immediately switch to next Flash model!
           }
 
-          if (res.status === 429) {
-            hadTransient = true;
-            lastErr = new Error('무료 API 요청 한도 초과(429). 잠시 후 다시 시도해 주세요.');
-            if (attempt === 0) {
-              await sleepMs(3000);
-              continue;
-            }
-            break; // fallback to next Flash model
+          if (isModelIssue) {
+            markModelCooldown(modelName, 600000);
+            lastErr = new Error(msg);
+            const suggested = parseSuggestedModelFromError(msg);
+            if (suggested && !tryModels.includes(suggested)) tryModels.splice(mIdx + 1, 0, suggested);
+            continue;
           }
 
-          if (!res.ok) {
-            const errData = await res.json().catch(() => ({}));
-            const msg = errData?.error?.message || `HTTP ${res.status}`;
-            const isModelIssue =
-              res.status === 404 ||
-              /no longer available|not found|deprecated|update your code/i.test(msg);
-            const isOverload =
-              res.status === 503 ||
-              res.status === 500 ||
-              res.status === 502 ||
-              res.status === 504 ||
-              /high demand|overloaded|temporarily unavailable|unavailable|try again|resource exhausted/i.test(msg);
-
-            if (isOverload) {
-              hadTransient = true;
-              lastErr = new Error(`서버 혼잡(${res.status}): ${msg}`);
-              if (attempt === 0) {
-                await sleepMs(2500);
-                continue;
-              }
-              break; // automatically try next fallback Flash model!
-            }
-
-            if (isModelIssue) {
-              lastErr = new Error(msg);
-              const suggested = parseSuggestedModelFromError(msg);
-              if (suggested && !tryModels.includes(suggested)) tryModels.splice(mIdx + 1, 0, suggested);
-              break;
-            }
-
-            if (res.status === 400 && responseSchema && /schema|response_schema/i.test(msg)) {
-              const fallbackRes = await fetch(url, {
+          if (res.status === 400 && responseSchema && /schema|response_schema/i.test(msg)) {
+            const fallbackRes = await fetchWithTimeoutAndSignal(
+              url,
+              {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({
                   contents: [{ parts }],
                   generationConfig: { temperature: 0.1, responseMimeType: 'application/json' }
                 })
-              });
-              if (fallbackRes.ok) {
-                const fbData = await fallbackRes.json();
-                const fbText = fbData?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
-                if (fbText) return { parsed: extractJsonObject(fbText), usedModel: modelName };
+              },
+              reqTimeout,
+              signal
+            );
+            if (fallbackRes.ok) {
+              const fbData = await fallbackRes.json();
+              const fbText = fbData?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
+              if (fbText) {
+                geminiLastWorkingModel = modelName;
+                geminiModelCooldowns.delete(modelName);
+                return { parsed: extractJsonObject(fbText), usedModel: modelName };
               }
             }
-            if (res.status === 400 || res.status === 403) {
-              throw new Error(`Gemini API 오류(${res.status}): ${msg}`);
-            }
-            throw new Error(msg);
           }
-
-          const data = await res.json();
-          const textPart = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
-          if (!textPart) {
-            hadTransient = true;
-            lastErr = new Error('Gemini가 빈 응답을 반환했습니다.');
-            if (attempt === 0) {
-              await sleepMs(1500);
-              continue;
-            }
-            break;
+          if (res.status === 400 || res.status === 403) {
+            throw new Error(`Gemini API 오류(${res.status}): ${msg}`);
           }
-          // Only overwrite saved preferred model when a model is deprecated/404, not on transient 429/503
-          if (!hadTransient && mIdx > 0 && lastErr && /not found|available|deprecated/i.test(lastErr.message || '')) {
-            cfg.model = modelName;
-            saveGeminiConfig(cfg);
-            renderGeminiUI();
-          }
-          return { parsed: extractJsonObject(textPart), usedModel: modelName };
+          throw new Error(msg);
         }
+
+        const data = await res.json();
+        const textPart = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
+        if (!textPart) {
+          lastErr = new Error('Gemini가 빈 응답을 반환했습니다.');
+          continue;
+        }
+        geminiLastWorkingModel = modelName;
+        geminiModelCooldowns.delete(modelName);
+        if (mIdx > 0 && lastErr && /not found|available|deprecated/i.test(lastErr.message || '')) {
+          cfg.model = modelName;
+          saveGeminiConfig(cfg);
+          renderGeminiUI();
+        }
+        return { parsed: extractJsonObject(textPart), usedModel: modelName };
       }
       throw lastErr || new Error('Gemini API 호출에 실패했습니다.');
     }
@@ -4509,7 +4637,13 @@
           { text: prompt },
           { inline_data: { mime_type: 'image/jpeg', data: base64Data } }
         ],
-        schema
+        schema,
+        {
+          signal: options.signal || null,
+          perReqTimeoutMs: options.perReqTimeoutMs || 16000,
+          maxTotalMs: options.maxTotalMs || 32000,
+          onModelTry: options.onModelTry || null
+        }
       );
     }
 
@@ -4818,7 +4952,8 @@
       return { x0, y0, x1, y1 };
     }
 
-    async function callGeminiDetectQuestionBoxes(imgEl, cfg) {
+    let mcAiAbortCtrl = null;
+    async function callGeminiDetectQuestionBoxes(imgEl, cfg, signal) {
       const natW = imgEl.naturalWidth || imgEl.width;
       const natH = imgEl.naturalHeight || imgEl.height;
       const maxSide = 1600;
@@ -4870,7 +5005,8 @@
           { text: prompt },
           { inline_data: { mime_type: 'image/jpeg', data: base64Data } }
         ],
-        schema
+        schema,
+        { signal, perReqTimeoutMs: 20000, maxTotalMs: 36000 }
       );
 
       let rawList = [];
@@ -4938,9 +5074,10 @@
         return;
       }
 
+      mcAiAbortCtrl = new AbortController();
       setMcAiLoading(true, `✨ AI가 [${pg.name}]에서 문항별 네모 영역을 자동으로 찾는 중입니다...`);
       try {
-        const detected = await callGeminiDetectQuestionBoxes(pg.imgEl, cfg);
+        const detected = await callGeminiDetectQuestionBoxes(pg.imgEl, cfg, mcAiAbortCtrl.signal);
         // Check if modal is still open on the same session
         if (!mcPages[pageIdx] || mcPages[pageIdx] !== pg) return;
 
@@ -4955,9 +5092,14 @@
           showToast('AI가 문항 영역을 찾지 못했습니다. 직접 드래그해 네모를 그려주세요.', 'info');
         }
       } catch (err) {
-        console.error(err);
-        showToast('AI 문항 탐지 오류: ' + err.message, 'error');
+        if (err && (err.code === 'ABORTED' || err.code === 'USER_STOP')) {
+          showToast('AI 자동 탐지를 취소했습니다. 직접 드래그해 네모를 그려주세요.', 'info');
+        } else {
+          console.error(err);
+          showToast('AI 문항 탐지 오류: ' + err.message, 'error');
+        }
       } finally {
+        mcAiAbortCtrl = null;
         setMcAiLoading(false);
       }
     }
@@ -5074,6 +5216,10 @@
     }
 
     function closeMultiCropStudio() {
+      if (mcAiAbortCtrl) {
+        try { mcAiAbortCtrl.abort('USER_STOP'); } catch (_) {}
+        mcAiAbortCtrl = null;
+      }
       document.getElementById('multiCropModal').classList.remove('open');
       mcAction = null;
       mcSelectedBox = -1;
@@ -5482,11 +5628,54 @@
     }
 
     let imgqOcrBusy = false;
+    let imgqItemAbortCtrl = null;
+    let imgqStopRequested = false;
 
-    async function processQuestionImageItems(items) {
+    function skipCurrentImgqItem() {
+      if (!imgqOcrBusy) return;
+      if (imgqItemAbortCtrl) {
+        try { imgqItemAbortCtrl.abort('USER_SKIP'); } catch (_) {}
+      }
+      showToast('현재 문항을 보류하고 다음 문항으로 넘어갑니다. (남은 문항 후 자동 재인식)', 'info');
+    }
+
+    function stopImgqBatchNow() {
+      if (!imgqOcrBusy) return;
+      imgqStopRequested = true;
+      if (imgqItemAbortCtrl) {
+        try { imgqItemAbortCtrl.abort('USER_STOP'); } catch (_) {}
+      }
+      showToast('작업을 중단하는 중입니다... 완료된 카드는 그대로 유지됩니다.', 'info');
+    }
+
+    async function renderCroppedSnapshotOnly(item) {
+      const imgEl = item.imgEl;
+      const natW = imgEl.naturalWidth || imgEl.width;
+      const natH = imgEl.naturalHeight || imgEl.height;
+      const sx = item.cropBox ? item.cropBox.sx : 0;
+      const sy = item.cropBox ? item.cropBox.sy : 0;
+      const sw = item.cropBox ? item.cropBox.sw : natW;
+      const sh = item.cropBox ? item.cropBox.sh : natH;
+      let cw = sw, ch = sh;
+      const maxWork = 1400;
+      if (cw > maxWork || ch > maxWork) {
+        if (cw >= ch) { ch = Math.round((ch * maxWork) / cw); cw = maxWork; }
+        else { cw = Math.round((cw * maxWork) / ch); ch = maxWork; }
+      }
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, cw);
+      c.height = Math.max(1, ch);
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, c.width, c.height);
+      ctx.drawImage(imgEl, sx, sy, sw, sh, 0, 0, c.width, c.height);
+      return compressImageDataUrl(c.toDataURL('image/jpeg', 0.85), 1400, 0.84);
+    }
+
+    async function processQuestionImageItems(items, runOpts = {}) {
       if (!items || !items.length) return;
-      if (imgqOcrBusy) {
-        showToast('이미 OCR 작업이 진행 중입니다. 완료된 뒤 다시 시도해 주세요.', 'info');
+      if (imgqOcrBusy && !runOpts._internalPass) {
+        showToast('이미 OCR 작업이 진행 중입니다. 보류하거나 멈춘 뒤 다시 시도해 주세요.', 'info');
         return;
       }
 
@@ -5510,25 +5699,41 @@
       }
 
       imgqOcrBusy = true;
+      imgqStopRequested = false;
       renderImgqPreview();
 
       const pWrap = document.getElementById('imgqProgressWrap');
       const pBar = document.getElementById('imgqProgressBar');
       const pText = document.getElementById('imgqProgressText');
       const pPct = document.getElementById('imgqProgressPct');
+      const pCtrls = document.getElementById('imgqProgressControls');
+      const pSub = document.getElementById('imgqProgressSub');
       pWrap.style.display = 'block';
+      if (pCtrls) pCtrls.style.display = 'flex';
       pBar.style.width = '5%';
       pPct.textContent = '5%';
 
       let addedCount = 0;
       let failedCount = 0;
+      let elapsedTimer = null;
 
-      const upsertPreviewCard = (cardObj, replaceIndex) => {
-        if (typeof replaceIndex === 'number' && replaceIndex >= 0 && replaceIndex < imgqPreviewCards.length) {
-          imgqPreviewCards[replaceIndex] = cardObj;
+      const clearElapsedTimer = () => {
+        if (elapsedTimer) {
+          clearInterval(elapsedTimer);
+          elapsedTimer = null;
+        }
+      };
+
+      const upsertPreviewCard = (cardObj, replaceUid) => {
+        const key = replaceUid || cardObj._uid || uid();
+        cardObj._uid = key;
+        const idx = imgqPreviewCards.findIndex(x => x._uid === key);
+        if (idx >= 0) {
+          imgqPreviewCards[idx] = cardObj;
         } else {
           imgqPreviewCards.push(cardObj);
         }
+        return key;
       };
 
       try {
@@ -5556,15 +5761,49 @@
           tessWorker = await getOcrWorker();
         }
 
-        for (let i = 0; i < items.length; i++) {
-          const item = items[i];
-          const fname = item.name || `문항 ${i + 1}`;
-          const replaceIndex = typeof item.replaceIndex === 'number' ? item.replaceIndex : null;
-          const retryPayload = { name: fname, imgEl: item.imgEl, cropBox: item.cropBox || null };
-          const basePct = Math.round((i / items.length) * 100);
-          pText.textContent = `[${fname}] (${i + 1} / ${items.length}) 임상 사진 영역 분석 중...`;
-          pBar.style.width = `${Math.max(8, basePct)}%`;
-          pPct.textContent = `${Math.max(8, basePct)}%`;
+        const runPass = async (passItems, isAutoRetryPass) => {
+          const deferredNext = [];
+          const passTag = isAutoRetryPass ? '🔄 보류 문항 자동 재인식 · ' : '';
+
+          for (let i = 0; i < passItems.length; i++) {
+            const item = passItems[i];
+            const fname = item.name || `문항 ${i + 1}`;
+            const replaceUid = item.replaceUid || null;
+            const retryPayload = { name: fname, imgEl: item.imgEl, cropBox: item.cropBox || null };
+
+            if (imgqStopRequested) {
+              const snap = await renderCroppedSnapshotOnly(item).catch(() => null);
+              upsertPreviewCard({
+                _include: false,
+                _ocrFailed: true,
+                _deferred: true,
+                _ocrError: '사용자가 일시 중단함 (보관됨)',
+                _retryItem: retryPayload,
+                _filename: fname,
+                _ocrBadge: '',
+                _autoCropped: false,
+                _colorDetected: false,
+                deck: deckName,
+                stem: '',
+                choices: [],
+                choiceImages: [],
+                answer: '',
+                answerChoiceIndex: -1,
+                answerChoiceIndices: [],
+                explanation: '',
+                images: [],
+                pageImage: snap,
+                sourcePage: null
+              }, replaceUid);
+              failedCount++;
+              renderImgqPreview();
+              continue;
+            }
+
+            const basePct = Math.round((i / passItems.length) * 100);
+            pText.textContent = `${passTag}[${fname}] (${i + 1} / ${passItems.length}) 임상 사진 영역 분석 중...`;
+            pBar.style.width = `${Math.max(8, basePct)}%`;
+            pPct.textContent = `${Math.max(8, basePct)}%`;
 
           let fullPageDataUrl = null;
           let photoBoxes = [];
@@ -5629,14 +5868,37 @@
 
             // Step 2: Run selected OCR engine
             if (engine === 'gemini' && geminiCfg) {
-              const midPct = Math.round(((i + 0.35) / items.length) * 100);
-              pText.textContent = `[${fname}] (${i + 1} / ${items.length}) ✨ Gemini Vision 고정밀 인식 중...`;
+              const midPct = Math.round(((i + 0.35) / passItems.length) * 100);
               pBar.style.width = `${Math.max(12, midPct)}%`;
               pPct.textContent = `${Math.max(12, midPct)}%`;
 
+              imgqItemAbortCtrl = new AbortController();
+              const itemStartMs = Date.now();
+              let activeModelShort = (geminiCfg.model || DEFAULT_GEMINI_MODEL).replace(/^gemini-/, '');
+              const updateLiveText = () => {
+                const sec = Math.floor((Date.now() - itemStartMs) / 1000);
+                pText.textContent = `${passTag}[${fname}] (${i + 1} / ${passItems.length}) ✨ ${activeModelShort} 인식 중...${sec >= 2 ? ` (${sec}초)` : ''}`;
+                if (pSub) {
+                  pSub.textContent = sec >= 8
+                    ? `응답이 지연되고 있습니다(${sec}초). 최대 32초 후 자동 보류되며, 지금 바로 보류하고 다음으로 넘어갈 수 있습니다.`
+                    : `완료된 카드는 진행 중에도 바로 저장할 수 있습니다. (느린 문항은 보류 후 마지막에 자동 재인식)`;
+                }
+              };
+              updateLiveText();
+              clearElapsedTimer();
+              elapsedTimer = setInterval(updateLiveText, 1000);
+
               const { parsed: g, usedModel } = await callGeminiVisionOcr(fullPageDataUrl, geminiCfg, {
-                detectColor
+                detectColor,
+                signal: imgqItemAbortCtrl.signal,
+                perReqTimeoutMs: isAutoRetryPass ? 20000 : 16000,
+                maxTotalMs: isAutoRetryPass ? 36000 : 32000,
+                onModelTry: (mName) => {
+                  activeModelShort = String(mName || '').replace(/^gemini-/, '');
+                  updateLiveText();
+                }
               });
+              clearElapsedTimer();
 
               stem = String(g.stem || '').trim();
               const rawChoices = Array.isArray(g.choices)
@@ -5791,9 +6053,9 @@
 
               ocrBadgeText = usedModel ? `✨ ${usedModel.replace(/^gemini-/, '')}` : '✨ Gemini OCR';
 
-              // Gentle pacing for batch uploads
-              if (i < items.length - 1) {
-                await sleepMs(1200);
+              // Gentle pacing for batch uploads (abortable immediately if user clicks Stop)
+              if (i < passItems.length - 1 && !imgqStopRequested) {
+                await abortableSleepMs(900, imgqItemAbortCtrl?.signal).catch(() => {});
               }
             } else if (engine === 'tesseract' && tessWorker) {
               const ocrScale = cw < 950 ? Math.min(2.0, 1100 / cw) : 1.0;
@@ -5819,8 +6081,8 @@
 
               ocrProgressCallback = (m) => {
                 if (m && m.status === 'recognizing text' && typeof m.progress === 'number') {
-                  const overall = Math.round(((i + m.progress) / items.length) * 100);
-                  pText.textContent = `[${fname}] (${i + 1} / ${items.length}) 브라우저 OCR 중...`;
+                  const overall = Math.round(((i + m.progress) / passItems.length) * 100);
+                  pText.textContent = `${passTag}[${fname}] (${i + 1} / ${passItems.length}) 브라우저 OCR 중...`;
                   pBar.style.width = `${overall}%`;
                   pPct.textContent = `${overall}%`;
                 }
@@ -5854,6 +6116,7 @@
             upsertPreviewCard({
               _include: true,
               _ocrFailed: false,
+              _deferred: false,
               _ocrError: '',
               _retryItem: retryPayload,
               _filename: fname,
@@ -5872,19 +6135,38 @@
               images: extractedImages,
               pageImage: fullPageDataUrl,
               sourcePage: null
-            }, replaceIndex);
+            }, replaceUid);
 
             addedCount++;
             renderImgqPreview();
           } catch (itemErr) {
-            console.error(`Item [${fname}] failed:`, itemErr);
-            failedCount++;
+            clearElapsedTimer();
+            const code = itemErr && itemErr.code;
+            const isUserSkip = code === 'USER_SKIP';
+            const isUserStop = code === 'USER_STOP' || imgqStopRequested;
+            const isAuthErr = /API 키 오류|인증 실패/i.test(itemErr?.message || '');
+            const willAutoRetry = !isAutoRetryPass && !isUserStop && !isAuthErr && passItems.length > 1;
 
-            // Keep failed card in preview with its exact cropped image & retry metadata so nothing is ever lost!
-            upsertPreviewCard({
+            if (!isUserSkip && !isUserStop) {
+              console.error(`Item [${fname}] failed:`, itemErr);
+            }
+
+            let errLabel = itemErr?.message || '인식에 실패했습니다.';
+            if (isUserSkip) {
+              errLabel = willAutoRetry
+                ? '사용자가 보류함 — 남은 문항 처리 후 자동 재인식 예정'
+                : '사용자가 건너뜀 (보관됨)';
+            } else if (isUserStop) {
+              errLabel = '사용자가 일시 중단함 (보관됨)';
+            } else if (willAutoRetry) {
+              errLabel = `${errLabel} — 남은 문항 처리 후 자동 재인식 예정`;
+            }
+
+            const savedKey = upsertPreviewCard({
               _include: false,
               _ocrFailed: true,
-              _ocrError: itemErr.message || '인식에 실패했습니다.',
+              _deferred: Boolean(willAutoRetry || isUserSkip || isUserStop),
+              _ocrError: errLabel,
               _retryItem: retryPayload,
               _filename: fname,
               _ocrBadge: '',
@@ -5901,32 +6183,65 @@
               images: extractedImages,
               pageImage: fullPageDataUrl,
               sourcePage: null
-            }, replaceIndex);
+            }, replaceUid);
+
+            if (willAutoRetry) {
+              deferredNext.push({ ...retryPayload, replaceUid: savedKey });
+            } else {
+              failedCount++;
+            }
             renderImgqPreview();
 
-            // Stop immediately on hard API key auth failure, keeping remaining items as pending failed items too
-            if (/API 키 오류|인증 실패/i.test(itemErr.message || '')) {
+            if (isAuthErr) {
               showToast(`API 키 인증 오류로 중단되었습니다: ${itemErr.message}`, 'error');
-              break;
+              imgqStopRequested = true;
             }
+          } finally {
+            clearElapsedTimer();
+            imgqItemAbortCtrl = null;
+          }
+          }
+          return deferredNext;
+        };
+
+        // Pass 1: Process all items; slow/skipped items are cleanly deferred so remaining questions finish first!
+        const deferredItems = await runPass(items, false);
+
+        // Pass 2: Automatically come back and re-recognize any deferred/timed-out items once!
+        if (deferredItems.length > 0 && !imgqStopRequested) {
+          showToast(`남은 문항 완료! 보류된 ${deferredItems.length}개 문항을 자동으로 다시 인식합니다.`, 'info');
+          pText.textContent = `🔄 보류된 ${deferredItems.length}개 문항 자동 재인식 준비 중...`;
+          imgqItemAbortCtrl = new AbortController();
+          await abortableSleepMs(1500, imgqItemAbortCtrl.signal).catch(() => {});
+          imgqItemAbortCtrl = null;
+          if (!imgqStopRequested) {
+            await runPass(deferredItems, true);
+          } else {
+            failedCount += deferredItems.length;
           }
         }
 
         pBar.style.width = '100%';
         pPct.textContent = '100%';
-        if (addedCount > 0 && failedCount === 0) {
+        if (imgqStopRequested) {
+          showToast(`작업이 중단되었습니다. 완료된 카드는 바로 저장하고, 보류된 문항은 나중에 다시 OCR 할 수 있습니다.`, 'info');
+        } else if (addedCount > 0 && failedCount === 0) {
           showToast(`총 ${addedCount}개 문항이 자동 분류되었습니다.`, 'success');
         } else if (failedCount > 0) {
-          showToast(`${addedCount}개 성공, ${failedCount}개 실패 (아래 노란 버튼으로 실패 문항만 다시 실행할 수 있습니다)`, 'info');
+          showToast(`${addedCount}개 성공, ${failedCount}개 실패·보류 (노란 버튼으로 실패 문항만 다시 실행할 수 있습니다)`, 'info');
         }
       } catch (err) {
         console.error(err);
         showToast('이미지 분석 오류: ' + err.message, 'error');
       } finally {
+        clearElapsedTimer();
         imgqOcrBusy = false;
+        imgqStopRequested = false;
+        imgqItemAbortCtrl = null;
         ocrProgressCallback = null;
+        if (pCtrls) pCtrls.style.display = 'none';
         renderImgqPreview();
-        setTimeout(() => { pWrap.style.display = 'none'; }, 500);
+        setTimeout(() => { if (!imgqOcrBusy) pWrap.style.display = 'none'; }, 500);
       }
     }
 
@@ -5940,17 +6255,19 @@
           showToast('다시 실행할 원본 영역 정보가 없습니다.', 'error');
           return;
         }
-        targets.push({ ...c._retryItem, replaceIndex: singleIdx });
+        if (!c._uid) c._uid = uid();
+        targets.push({ ...c._retryItem, replaceUid: c._uid });
       } else {
-        imgqPreviewCards.forEach((c, idx) => {
+        imgqPreviewCards.forEach((c) => {
           if (c._ocrFailed && c._retryItem) {
-            targets.push({ ...c._retryItem, replaceIndex: idx });
+            if (!c._uid) c._uid = uid();
+            targets.push({ ...c._retryItem, replaceUid: c._uid });
           }
         });
       }
 
       if (!targets.length) {
-        showToast('다시 실행할 실패 문항이 없습니다.', 'info');
+        showToast('다시 실행할 실패·보류 문항이 없습니다.', 'info');
         return;
       }
 
@@ -5973,15 +6290,17 @@
           retryBtn.style.display = 'inline-flex';
           retryBtn.disabled = imgqOcrBusy;
           retryBtn.textContent = imgqOcrBusy
-            ? '⏳ 재시도 중...'
-            : `🔄 실패한 ${failedCount}개 다시 OCR`;
+            ? `⏳ 진행 중 (보류·실패 ${failedCount}개)`
+            : `🔄 실패·보류 ${failedCount}개 다시 OCR`;
         } else {
           retryBtn.style.display = 'none';
         }
       }
       if (saveBtn) {
-        saveBtn.disabled = imgqOcrBusy || readyCount === 0;
-        saveBtn.textContent = readyCount > 0 ? `선택한 ${readyCount}개 카드 덱에 저장` : '선택한 카드 덱에 저장';
+        saveBtn.disabled = readyCount === 0;
+        saveBtn.textContent = readyCount > 0
+          ? (imgqOcrBusy ? `완료된 ${readyCount}개 먼저 덱에 저장` : `선택한 ${readyCount}개 카드 덱에 저장`)
+          : '선택한 카드 덱에 저장';
       }
 
       if (!imgqPreviewCards.length) {
@@ -6071,7 +6390,9 @@
                       <strong>${escapeHtml(c._filename || '이미지')}</strong>
                     </label>
                     ${isFailed
-                      ? `<span class="pill pill-red">❌ OCR 실패 (보관됨)</span>`
+                      ? (c._deferred
+                          ? `<span class="pill pill-amber">⏸️ 보류 / 재시도 대기</span>`
+                          : `<span class="pill pill-red">❌ OCR 실패 (보관됨)</span>`)
                       : (hasCImgs
                           ? `<span class="pill pill-blue">🖼️ 사진 선지 ${cImgCount}개</span>`
                           : `<span class="pill ${c._autoCropped ? 'pill-blue' : 'pill-amber'}">${c._autoCropped ? '임상 사진 자동 추출' : '텍스트 문항'}</span>`)
@@ -8380,26 +8701,35 @@
         renderImgqPreview();
       });
 
+      document.getElementById('btnImgqSkipCurrent').addEventListener('click', skipCurrentImgqItem);
+      document.getElementById('btnImgqStopBatch').addEventListener('click', stopImgqBatchNow);
+      document.getElementById('btnMcCancelAi').addEventListener('click', () => {
+        if (mcAiAbortCtrl) {
+          try { mcAiAbortCtrl.abort('USER_STOP'); } catch (_) {}
+        }
+      });
+
       document.getElementById('btnSaveImgqParsed').addEventListener('click', async () => {
-        if (imgqOcrBusy) return;
         const deckInput = document.getElementById('imgqDeckName').value.trim();
         const readyItems = imgqPreviewCards.filter(c => c._include && !c._ocrFailed);
-        const remainingFailed = imgqPreviewCards.filter(c => c._ocrFailed);
+        const savedUids = new Set(readyItems.map(c => c._uid));
         const toSave = readyItems.map(c => createEmptyCard({ ...c, deck: deckInput || c.deck || '사진 문제 덱' }));
 
         if (!toSave.length) {
-          showToast('저장할 성공 카드가 없습니다. 먼저 실패한 문항을 다시 OCR 해 주세요.', 'error');
+          showToast('저장할 성공 카드가 없습니다. 먼저 실패·보류 문항을 다시 OCR 해 주세요.', 'error');
           return;
         }
         allCards = [...toSave, ...allCards];
         await dbPutManyCards(toSave);
-        // Keep any failed cards in preview so the user can retry them later without losing their crop boxes!
-        imgqPreviewCards = remainingFailed;
+        // Keep unchecked / failed / deferred cards intact (safe even while OCR is still running!)
+        imgqPreviewCards = imgqPreviewCards.filter(c => !savedUids.has(c._uid));
         renderImgqPreview();
         refreshAllUI();
 
-        if (remainingFailed.length > 0) {
-          showToast(`${toSave.length}장 저장 완료! 남은 실패 문항 ${remainingFailed.length}개는 여기에 보관되었습니다.`, 'success');
+        if (imgqOcrBusy) {
+          showToast(`✅ 완료된 ${toSave.length}장 먼저 덱에 저장했습니다! (나머지 OCR은 계속 진행 중)`, 'success');
+        } else if (imgqPreviewCards.length > 0) {
+          showToast(`${toSave.length}장 저장 완료! 남은 문항 ${imgqPreviewCards.length}개는 여기에 보관되었습니다.`, 'success');
         } else {
           showToast(`${toSave.length}장의 사진 문제 카드가 저장되었습니다.`, 'success');
           switchView('study');
