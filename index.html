@@ -441,6 +441,81 @@
       white-space: pre-wrap;
       line-height: 1.5;
     }
+    .stem-text.cloze-stem {
+      line-height: 2.15;
+      font-size: 0.96rem;
+    }
+    .cloze-input {
+      display: inline-block;
+      min-width: 56px;
+      max-width: 240px;
+      padding: 2px 8px;
+      margin: 0 3px;
+      border-radius: 7px;
+      border: 2px solid var(--primary);
+      background: var(--bg-elev);
+      color: var(--text);
+      font-size: 0.96rem;
+      font-weight: 800;
+      text-align: center;
+      line-height: 1.35;
+      vertical-align: baseline;
+      outline: none;
+      transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+    }
+    .cloze-input:focus {
+      box-shadow: 0 0 0 3px var(--primary-soft);
+      background: var(--bg-card);
+    }
+    .cloze-blank-res {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 1px 9px;
+      margin: 0 3px;
+      border-radius: 7px;
+      font-weight: 800;
+      font-size: 0.94rem;
+      line-height: 1.4;
+      vertical-align: baseline;
+    }
+    .cloze-blank-res.ok {
+      background: var(--success-soft);
+      border: 1.5px solid var(--success);
+      color: #34d399;
+    }
+    [data-theme="light"] .cloze-blank-res.ok { color: #047857; }
+    .cloze-blank-res.wrong {
+      background: var(--danger-soft);
+      border: 1.5px solid var(--danger);
+      color: #f87171;
+    }
+    [data-theme="light"] .cloze-blank-res.wrong { color: #b91c1c; }
+    .cloze-blank-res.shown {
+      background: var(--warning-soft);
+      border: 1.5px solid var(--warning);
+      color: #fbbf24;
+    }
+    [data-theme="light"] .cloze-blank-res.shown { color: #b45309; }
+    .cloze-wrong-typed {
+      text-decoration: line-through;
+      opacity: 0.78;
+      font-weight: 700;
+    }
+    .cloze-correct-ans {
+      color: #34d399;
+      font-weight: 800;
+    }
+    [data-theme="light"] .cloze-correct-ans { color: #047857; }
+    .cloze-preview-strip {
+      margin-top: 6px;
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 6px;
+    }
     .hint-title {
       font-size: 0.74rem;
       font-weight: 800;
@@ -1649,8 +1724,12 @@
 
             <div>
               <div class="mb-2">
-                <label class="label">자동 분류된 발문</label>
-                <textarea id="parsedStemInput" class="textarea" style="min-height: 92px;"></textarea>
+                <div class="row-between mb-1">
+                  <label class="label" style="margin-bottom: 0;">자동 분류된 발문 (빈칸은 <code>{{정답}}</code> 형식)</label>
+                  <button type="button" class="btn btn-sm" id="btnPasteInsertCloze" title="드래그한 글자를 빈칸으로 바꾸거나 커서에 {{정답}} 삽입">✏️ + {{빈칸}}</button>
+                </div>
+                <textarea id="parsedStemInput" class="textarea" style="min-height: 92px;" placeholder="예: 치매 위험인자 중 난청은 {{7}}%를 차지한다."></textarea>
+                <div class="cloze-preview-strip" id="pasteClozePreview"></div>
               </div>
 
               <div class="mb-2">
@@ -1917,8 +1996,12 @@
         </div>
         <div>
           <div class="mb-2">
-            <label class="label">발문 (임상 증례)</label>
+            <div class="row-between mb-1">
+              <label class="label" style="margin-bottom: 0;">발문 (임상 증례 · <code>{{정답}}</code>으로 빈칸 생성)</label>
+              <button type="button" class="btn btn-sm" id="btnEditInsertCloze" title="드래그한 글자를 빈칸으로 바꾸거나 커서에 {{정답}} 삽입">✏️ + {{빈칸}}</button>
+            </div>
             <textarea id="editStem" class="textarea" style="min-height: 105px;"></textarea>
+            <div class="cloze-preview-strip" id="editClozePreview"></div>
           </div>
           <div class="mb-2">
             <label class="label">해설 / 감별 포인트</label>
@@ -2065,6 +2148,8 @@
     let showChoiceHint = true;
     let isRevealed = false;
     let selectedMcqIndices = [];
+    let clozeUserValues = [];
+    let clozeGradeDetails = []; // array of { ok, typed, expected }
     let currentGradeResult = null; // null | 'correct' | 'wrong' | 'ungraded'
     let autoNextTimer = null;
     let sessionCorrect = 0;
@@ -2291,6 +2376,126 @@
 
     function hasChoiceImages(card) {
       return Boolean(card && Array.isArray(card.choiceImages) && card.choiceImages.some(Boolean));
+    }
+
+    /* ---- Cloze / Fill-in-the-blank Helpers ({{정답}} or {{정답1|정답2}}) ---- */
+    function parseClozeStem(stem) {
+      const str = String(stem || '');
+      const re = /\{\{([^}]+)\}\}/g;
+      const parts = [];
+      const blanks = [];
+      let lastIdx = 0;
+      let match;
+      while ((match = re.exec(str)) !== null) {
+        if (match.index > lastIdx) {
+          parts.push({ type: 'text', text: str.slice(lastIdx, match.index) });
+        }
+        const raw = String(match[1] || '').trim();
+        const accepted = raw.split('|').map(s => s.trim()).filter(Boolean);
+        const display = accepted[0] || '';
+        const afterText = str.slice(re.lastIndex);
+        const unitMatch = afterText.match(/^([%배년월일주개점]|dB|mmHg|mm|cm|mg|kg|g|mL|L|Hz|kHz)/i);
+        const trailingUnit = unitMatch ? unitMatch[1] : '';
+        const isNumeric = /^[+-]?\d+(?:\.\d+)?$/.test(display);
+        const blank = {
+          index: blanks.length,
+          raw,
+          accepted,
+          display,
+          trailingUnit,
+          isNumeric
+        };
+        blanks.push(blank);
+        parts.push({ type: 'blank', blank });
+        lastIdx = re.lastIndex;
+      }
+      if (lastIdx < str.length) {
+        parts.push({ type: 'text', text: str.slice(lastIdx) });
+      }
+      return { parts, blanks };
+    }
+
+    function hasClozeBlanks(card) {
+      if (!card || !card.stem) return false;
+      return /\{\{[^}]+\}\}/.test(String(card.stem));
+    }
+
+    function normalizeClozeText(val) {
+      return String(val || '')
+        .replace(/[０-９]/g, ch => String.fromCharCode(ch.charCodeAt(0) - 0xFEE0))
+        .replace(/．/g, '.')
+        .replace(/\s+/g, '')
+        .trim()
+        .toLowerCase();
+    }
+
+    function checkClozeBlank(blank, userVal) {
+      const typedNorm = normalizeClozeText(userVal);
+      if (!typedNorm) return false;
+
+      const variants = [typedNorm];
+      if (blank.trailingUnit) {
+        const unitNorm = normalizeClozeText(blank.trailingUnit);
+        if (unitNorm && typedNorm.endsWith(unitNorm) && typedNorm.length > unitNorm.length) {
+          variants.push(typedNorm.slice(0, -unitNorm.length));
+        }
+      }
+
+      for (const acc of (blank.accepted || [])) {
+        const accNorm = normalizeClozeText(acc);
+        if (!accNorm) continue;
+        for (const v of variants) {
+          if (v === accNorm) return true;
+          if (/^[+-]?\d+(?:\.\d+)?$/.test(v) && /^[+-]?\d+(?:\.\d+)?$/.test(accNorm)) {
+            if (Math.abs(parseFloat(v) - parseFloat(accNorm)) < 1e-9) return true;
+          }
+        }
+      }
+      return false;
+    }
+
+    function formatClozeSummary(stem) {
+      const { blanks } = parseClozeStem(stem);
+      if (!blanks.length) return '';
+      return blanks.map((b, i) => `${i + 1}) ${b.display}${b.trailingUnit && !b.display.endsWith(b.trailingUnit) ? b.trailingUnit : ''}`).join(' · ');
+    }
+
+    function stripClozeMarkup(stem) {
+      return String(stem || '').replace(/\{\{([^}]+)\}\}/g, (_, inner) => {
+        const first = String(inner || '').split('|')[0].trim();
+        return `[ ${first} ]`;
+      });
+    }
+
+    function insertClozeIntoTextarea(textareaId, onAfter) {
+      const el = document.getElementById(textareaId);
+      if (!el) return;
+      const start = el.selectionStart || 0;
+      const end = el.selectionEnd || 0;
+      const val = el.value;
+      const selected = val.slice(start, end);
+      const inner = selected.trim() || '정답';
+      const replacement = `{{${inner}}}`;
+      el.value = val.slice(0, start) + replacement + val.slice(end);
+      el.focus();
+      if (selected.trim()) {
+        el.setSelectionRange(start + replacement.length, start + replacement.length);
+      } else {
+        el.setSelectionRange(start + 2, start + 2 + inner.length);
+      }
+      if (typeof onAfter === 'function') onAfter();
+    }
+
+    function renderClozePreviewStrip(stemText, stripId) {
+      const el = document.getElementById(stripId);
+      if (!el) return;
+      const { blanks } = parseClozeStem(stemText);
+      if (!blanks.length) {
+        el.innerHTML = '';
+        return;
+      }
+      el.innerHTML = `<span class="pill pill-amber">✏️ 빈칸 ${blanks.length}개 감지</span>` +
+        blanks.map((b, i) => `<span class="pill">${i + 1}) ${escapeHtml(b.display)}</span>`).join('');
     }
 
     function normalizeChoiceData(choices, choiceImages) {
@@ -2982,7 +3187,7 @@
                 </div>
 
                 <div style="font-size: 0.88rem; color: var(--text); margin-bottom: 8px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;">
-                  ${escapeHtml(c.stem || '(발문 없음)')}
+                  ${escapeHtml(stripClozeMarkup(c.stem) || '(발문 없음)')}
                 </div>
 
                 <div class="row" style="gap: 8px;">
@@ -5922,6 +6127,8 @@
         currentCard = null;
         isRevealed = false;
         selectedMcqIndices = [];
+        clozeUserValues = [];
+        clozeGradeDetails = [];
         currentGradeResult = null;
         renderStudyStage();
         return;
@@ -5933,6 +6140,8 @@
         currentCard = null;
         isRevealed = false;
         selectedMcqIndices = [];
+        clozeUserValues = [];
+        clozeGradeDetails = [];
         currentGradeResult = null;
         renderStudyStage();
         if (shouldScrollTop) window.scrollTo(0, 0);
@@ -5945,14 +6154,19 @@
       showStemHint = document.getElementById('defaultShowStem').checked;
       showChoiceHint = document.getElementById('defaultShowChoices').checked;
 
+      const clozeLen = parseClozeStem(currentCard.stem).blanks.length;
       const saved = sessionResults.get(currentCard.id);
       if (saved) {
         isRevealed = saved.isRevealed;
         selectedMcqIndices = Array.isArray(saved.selectedMcqIndices) ? [...saved.selectedMcqIndices] : [];
+        clozeUserValues = Array.isArray(saved.clozeUserValues) ? [...saved.clozeUserValues] : Array(clozeLen).fill('');
+        clozeGradeDetails = Array.isArray(saved.clozeGradeDetails) ? [...saved.clozeGradeDetails] : [];
         currentGradeResult = saved.currentGradeResult;
       } else {
         isRevealed = false;
         selectedMcqIndices = [];
+        clozeUserValues = Array(clozeLen).fill('');
+        clozeGradeDetails = [];
         currentGradeResult = null;
       }
 
@@ -6008,6 +6222,8 @@
       const choiceCount = getChoiceCount(currentCard);
       const hasChoices = choiceCount > 0;
       const isPhotoChoices = hasChoiceImages(currentCard);
+      const clozeData = parseClozeStem(currentCard.stem);
+      const isClozeCard = clozeData.blanks.length > 0;
       const correctIndices = hasChoices ? getCorrectChoiceIndices(currentCard) : [];
       const correctSet = new Set(correctIndices);
       const pickedSet = new Set(selectedMcqIndices);
@@ -6015,7 +6231,7 @@
       const hasPrev = studyIndex > 0;
       const hasNext = studyIndex < studyQueue.length - 1;
 
-      const showStem = showStemHint || isRevealed;
+      const showStem = isClozeCard ? true : (showStemHint || isRevealed);
       const showChoices = (showChoiceHint || isRevealed) && hasChoices;
 
       const photoHtml = hasImgs
@@ -6031,7 +6247,7 @@
             ` : ''}
           </div>
         `
-        : (isPhotoChoices
+        : ((isPhotoChoices || isClozeCard)
             ? (currentCard.pageImage
                 ? `<div style="display:flex;justify-content:flex-end;margin-bottom:6px;"><button class="btn btn-ghost btn-sm" onclick="openCropForCard('${currentCard.id}')">✂️ 원본에서 발문 사진 자르기</button></div>`
                 : '')
@@ -6110,11 +6326,39 @@
             `)
         : '';
 
+      let stemInnerHtml = '';
+      if (showStem && currentCard.stem) {
+        if (isClozeCard) {
+          stemInnerHtml = clozeData.parts.map((part) => {
+            if (part.type === 'text') return escapeHtml(part.text);
+            const b = part.blank;
+            const bi = b.index;
+            if (isRevealed) {
+              const detail = clozeGradeDetails[bi];
+              if (detail) {
+                if (detail.ok) {
+                  return `<span class="cloze-blank-res ok">✓ ${escapeHtml(b.display)}</span>`;
+                }
+                const typedTxt = detail.typed ? `<span class="cloze-wrong-typed">${escapeHtml(detail.typed)}</span> → ` : '';
+                return `<span class="cloze-blank-res wrong">✗ ${typedTxt}<span class="cloze-correct-ans">${escapeHtml(b.display)}</span></span>`;
+              }
+              return `<span class="cloze-blank-res shown">${escapeHtml(b.display)}</span>`;
+            }
+            const curVal = clozeUserValues[bi] || '';
+            const widthCh = Math.max(4, Math.min(20, b.display.length + 2));
+            const inputMode = b.isNumeric ? 'decimal' : 'text';
+            return `<input type="text" class="cloze-input" data-cloze-idx="${bi}" inputmode="${inputMode}" autocomplete="off" spellcheck="false" style="width:${widthCh}ch;" value="${escapeHtml(curVal)}" placeholder="?" oninput="onClozeInput(${bi}, this.value)" onkeydown="onClozeKeydown(event, ${bi})" />`;
+          }).join('');
+        } else {
+          stemInnerHtml = escapeHtml(currentCard.stem);
+        }
+      }
+
       const stemHtml = showStem && currentCard.stem
         ? `
           <div class="hint-panel">
-            <div class="hint-title">임상 증례 / 발문</div>
-            <div class="stem-text">${escapeHtml(currentCard.stem)}</div>
+            <div class="hint-title">${isClozeCard ? `빈칸 채우기 (${clozeData.blanks.length}칸 · Enter로 다음 칸 / 마지막 칸에서 즉시 채점)` : '임상 증례 / 발문'}</div>
+            <div class="stem-text ${isClozeCard ? 'cloze-stem' : ''}">${stemInnerHtml}</div>
           </div>
         `
         : '';
@@ -6170,7 +6414,7 @@
         actionHtml = `
           <div class="row-between mt-2">
             <div class="row">
-              ${currentCard.stem ? `
+              ${currentCard.stem && !isClozeCard ? `
                 <button class="btn btn-sm" onclick="toggleStemHint()">
                   ${showStemHint ? '🙈 발문 숨기기 [H]' : '💡 발문 보기 [H]'}
                 </button>
@@ -6180,13 +6424,20 @@
                   ${showChoiceHint ? '🙈 선지 숨기기 [C]' : '📋 선지 보기 [C]'}
                 </button>
               ` : ''}
+              ${isClozeCard && !hasChoices ? `
+                <button class="btn btn-ghost btn-sm" onclick="revealAnswer()">정답 바로 보기</button>
+              ` : ''}
             </div>
             <div class="row">
-              ${!hasChoices ? `
+              ${isClozeCard && !hasChoices ? `
+                <button class="btn btn-primary btn-sm" style="padding: 8px 16px;" onclick="submitClozeAnswer()">
+                  ✓ 채점하기 <span class="kbd" style="margin-left:5px;background:rgba(255,255,255,0.2);color:#fff;border-color:transparent;">Enter</span>
+                </button>
+              ` : (!hasChoices ? `
                 <button class="btn btn-primary btn-sm" style="padding: 8px 14px;" onclick="revealAnswer()">
                   정답 확인 <span class="kbd" style="margin-left:5px;background:rgba(255,255,255,0.2);color:#fff;border-color:transparent;">Space</span>
                 </button>
-              ` : ''}
+              ` : '')}
               <button class="btn btn-sm" onclick="prevStudyCard()" ${!hasPrev ? 'disabled' : ''} title="이전 문제 (←)">← 이전</button>
               <button class="btn btn-sm" onclick="skipNextStudyCard()" ${!hasNext ? 'disabled' : ''} title="안 풀고 다음 문제 (→)">다음 →</button>
             </div>
@@ -6200,6 +6451,7 @@
             <div class="row">
               <span class="pill pill-blue">${escapeHtml(currentCard.deck || '기본 덱')}</span>
               ${currentCard.sourcePage ? `<span class="pill">p.${currentCard.sourcePage}</span>` : ''}
+              ${isClozeCard ? `<span class="pill pill-amber">✏️ 빈칸 채우기 (${clozeData.blanks.length}칸)</span>` : ''}
               ${isMultiAnswer ? `<span class="pill pill-amber">복수 정답 (${correctIndices.length}개)</span>` : ''}
               ${isWrongCard(currentCard) ? `<span class="pill pill-red">오답 기록</span>` : ''}
             </div>
@@ -6220,6 +6472,15 @@
           </div>
         </div>
       `;
+
+      if (isClozeCard && !isRevealed) {
+        const firstEmpty = stage.querySelector('.cloze-input[data-cloze-idx="0"]');
+        if (firstEmpty && !document.querySelector('.modal-backdrop.open')) {
+          setTimeout(() => {
+            if (document.body.contains(firstEmpty)) firstEmpty.focus();
+          }, 30);
+        }
+      }
     }
 
     async function saveCardResult(card, isCorrect) {
@@ -6270,12 +6531,79 @@
       loadStudyCardAt(studyIndex + 1);
     };
 
+    window.onClozeInput = (idx, val) => {
+      clozeUserValues[idx] = val;
+    };
+
+    window.onClozeKeydown = (e, idx) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const inputs = Array.from(document.querySelectorAll('#studyStage .cloze-input'));
+        if (idx + 1 < inputs.length) {
+          inputs[idx + 1].focus();
+          inputs[idx + 1].select();
+        } else {
+          window.submitClozeAnswer();
+        }
+      }
+    };
+
+    window.submitClozeAnswer = async () => {
+      if (!currentCard || isRevealed) return;
+      const { blanks } = parseClozeStem(currentCard.stem);
+      if (!blanks.length) return;
+
+      // Read latest values directly from DOM inputs so fast typing never lags
+      const domInputs = document.querySelectorAll('#studyStage .cloze-input');
+      domInputs.forEach(inp => {
+        const bi = parseInt(inp.dataset.clozeIdx, 10);
+        if (!Number.isNaN(bi)) clozeUserValues[bi] = inp.value;
+      });
+      if (document.activeElement && document.activeElement.classList.contains('cloze-input')) {
+        document.activeElement.blur();
+      }
+
+      clozeGradeDetails = blanks.map((b, i) => {
+        const typed = String(clozeUserValues[i] || '').trim();
+        return {
+          ok: checkClozeBlank(b, typed),
+          typed,
+          expected: b.display
+        };
+      });
+
+      const isCorrect = clozeGradeDetails.every(d => d.ok);
+      isRevealed = true;
+      currentGradeResult = isCorrect ? 'correct' : 'wrong';
+      sessionResults.set(currentCard.id, {
+        isRevealed: true,
+        selectedMcqIndices: [...selectedMcqIndices],
+        clozeUserValues: [...clozeUserValues],
+        clozeGradeDetails: clozeGradeDetails.map(d => ({ ...d })),
+        currentGradeResult
+      });
+
+      const shouldAutoNext = isCorrect && document.getElementById('autoNextToggle').checked;
+      if (shouldAutoNext) {
+        autoNextTimer = setTimeout(() => {
+          autoNextTimer = null;
+          window.advanceToNextCard();
+        }, 750);
+      }
+
+      renderStudyStage();
+      await saveCardResult(currentCard, isCorrect);
+    };
+
     window.retryCurrentCard = () => {
       if (!currentCard) return;
       clearAutoNextTimer();
       sessionResults.delete(currentCard.id);
       isRevealed = false;
       selectedMcqIndices = [];
+      const clozeLen = parseClozeStem(currentCard.stem).blanks.length;
+      clozeUserValues = Array(clozeLen).fill('');
+      clozeGradeDetails = [];
       currentGradeResult = null;
       renderStudyStage();
     };
@@ -6352,6 +6680,8 @@
       sessionResults.set(currentCard.id, {
         isRevealed: true,
         selectedMcqIndices: [...selectedMcqIndices],
+        clozeUserValues: [...clozeUserValues],
+        clozeGradeDetails: clozeGradeDetails.map(d => ({ ...d })),
         currentGradeResult: isCorrect ? 'correct' : 'wrong'
       });
       await saveCardResult(currentCard, isCorrect);
@@ -6380,6 +6710,7 @@
 
       renderPasteChips();
       renderPasteChoiceImages();
+      renderClozePreviewStrip(document.getElementById('parsedStemInput').value, 'pasteClozePreview');
     }
 
     function renderPasteChips() {
@@ -6496,7 +6827,10 @@
     async function savePasteCard() {
       const deck = document.getElementById('pasteDeckName').value.trim() || '빠른 등록 덱';
       const stem = document.getElementById('parsedStemInput').value.trim();
-      const answer = document.getElementById('parsedAnswerInput').value.trim();
+      let answer = document.getElementById('parsedAnswerInput').value.trim();
+      if (!answer && /\{\{[^}]+\}\}/.test(stem)) {
+        answer = formatClozeSummary(stem);
+      }
       const explanation = document.getElementById('parsedExplainInput').value.trim();
 
       if (!stem && !answer && pasteImages.length === 0 && !pasteChoiceImages.some(Boolean)) {
@@ -6534,6 +6868,7 @@
       renderPasteChips();
       renderPasteChoiceImages();
       renderPasteGallery();
+      renderClozePreviewStrip('', 'pasteClozePreview');
       document.getElementById('pasteRawText').focus();
 
       showToast(`카드가 [${deck}]에 추가되었습니다.`, 'success');
@@ -6602,8 +6937,9 @@
                   <div class="row">
                     <span class="pill pill-blue">${escapeHtml(c.deck || '기본 덱')}</span>
                     ${c.sourcePage ? `<span class="pill">p.${c.sourcePage}</span>` : ''}
+                    ${hasClozeBlanks(c) ? `<span class="pill pill-amber">✏️ 빈칸 ${parseClozeStem(c.stem).blanks.length}개</span>` : ''}
                     ${hasCImgs ? `<span class="pill pill-blue">🖼️ 사진 선지</span>` : ''}
-                    ${c.answer ? `<span class="pill pill-green">병명 입력됨</span>` : `<span class="pill pill-amber">병명 미입력</span>`}
+                    ${c.answer ? `<span class="pill pill-green">정답 입력됨</span>` : `<span class="pill pill-amber">병명 미입력</span>`}
                   </div>
                   <div class="row">
                     <button class="btn btn-sm" onclick="openEditModal('${c.id}')">상세 편집</button>
@@ -6713,6 +7049,7 @@
       renderEditGallery();
       renderEditChoiceChips();
       renderEditChoiceImages();
+      renderClozePreviewStrip(c.stem || '', 'editClozePreview');
       document.getElementById('editModal').classList.add('open');
     };
 
@@ -7885,6 +8222,14 @@
 
       // Quick Paste Tab
       document.getElementById('pasteRawText').addEventListener('input', updatePasteParser);
+      document.getElementById('parsedStemInput').addEventListener('input', () => {
+        renderClozePreviewStrip(document.getElementById('parsedStemInput').value, 'pasteClozePreview');
+      });
+      document.getElementById('btnPasteInsertCloze').addEventListener('click', () => {
+        insertClozeIntoTextarea('parsedStemInput', () => {
+          renderClozePreviewStrip(document.getElementById('parsedStemInput').value, 'pasteClozePreview');
+        });
+      });
       document.getElementById('btnSavePasteCard').addEventListener('click', savePasteCard);
       document.getElementById('btnClearPaste').addEventListener('click', () => {
         document.getElementById('pasteRawText').value = '';
@@ -7899,6 +8244,7 @@
         renderPasteChips();
         renderPasteChoiceImages();
         renderPasteGallery();
+        renderClozePreviewStrip('', 'pasteClozePreview');
       });
 
       document.getElementById('btnPasteInitPhotoChoices').addEventListener('click', () => {
@@ -8076,6 +8422,14 @@
       document.getElementById('cancelEditBtn').addEventListener('click', closeEditModal);
       document.getElementById('editChoices').addEventListener('input', () => { renderEditChoiceChips(); renderEditChoiceImages(); });
       document.getElementById('editAnswer').addEventListener('input', renderEditChoiceChips);
+      document.getElementById('editStem').addEventListener('input', () => {
+        renderClozePreviewStrip(document.getElementById('editStem').value, 'editClozePreview');
+      });
+      document.getElementById('btnEditInsertCloze').addEventListener('click', () => {
+        insertClozeIntoTextarea('editStem', () => {
+          renderClozePreviewStrip(document.getElementById('editStem').value, 'editClozePreview');
+        });
+      });
       document.getElementById('editAddPhotoBtn').addEventListener('click', () => {
         document.getElementById('editPhotoInput').click();
       });
@@ -8138,8 +8492,11 @@
         const c = allCards.find(x => x.id === id);
         if (!c) return;
         c.deck = document.getElementById('editDeck').value.trim() || '기본 덱';
-        c.answer = document.getElementById('editAnswer').value.trim();
         c.stem = document.getElementById('editStem').value.trim();
+        c.answer = document.getElementById('editAnswer').value.trim();
+        if (!c.answer && /\{\{[^}]+\}\}/.test(c.stem)) {
+          c.answer = formatClozeSummary(c.stem);
+        }
         c.explanation = document.getElementById('editExplain').value.trim();
         const rawEditLines = getEditChoiceLines();
         const norm = normalizeChoiceData(rawEditLines, editChoiceImages);
@@ -8390,7 +8747,10 @@
         } else if (e.code === 'Space' || e.key === 'Enter') {
           e.preventDefault();
           if (!isRevealed) {
-            if (!hasChoices) revealAnswer();
+            if (!hasChoices) {
+              if (hasClozeBlanks(currentCard) && e.key === 'Enter') submitClozeAnswer();
+              else revealAnswer();
+            }
           } else if (currentGradeResult === 'correct' || currentGradeResult === 'wrong') {
             advanceToNextCard();
           }
