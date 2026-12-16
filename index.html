@@ -1937,23 +1937,21 @@
 
         <div class="grid-2" style="gap: 12px;">
           <div>
-            <label class="label">✂️ 네모 탐지용 모델 (고성능 추천 · 1500px 고해상도)</label>
+            <label class="label">✂️ 네모 탐지용 모델 (고성능 추천 · 1500px 고해상도 · 최대 45초 대기)</label>
             <select id="geminiDetectModelSelect" class="select">
-              <option value="gemini-3.5-flash">gemini-3.5-flash (기본 추천 - 정식 Flash 고정밀)</option>
-              <option value="gemini-2.5-pro">gemini-2.5-pro (Pro 최고 추론 - 복잡한 다단)</option>
-              <option value="gemini-2.5-flash">gemini-2.5-flash (정식 Flash 안정)</option>
-              <option value="gemini-3-pro-preview">gemini-3-pro-preview (Pro 프리뷰)</option>
-              <option value="gemini-3-flash-preview">gemini-3-flash-preview</option>
+              <option value="gemini-4-hydrogen">gemini-4-hydrogen (기본 추천 - Gemini 4 무료 고성능)</option>
+              <option value="gemini-3.8-flash">gemini-3.8-flash (고정밀 Flash)</option>
+              <option value="gemini-3.6-flash">gemini-3.6-flash (안정 Flash)</option>
+              <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (초고속 경량)</option>
             </select>
           </div>
           <div>
             <label class="label">📝 개별 OCR용 모델 (빠름 · 무료 한도 넉넉)</label>
             <select id="geminiModelSelect" class="select">
               <option value="gemini-3.5-flash-lite">gemini-3.5-flash-lite (기본 추천 - 빠름·한도 넉넉)</option>
-              <option value="gemini-2.5-flash-lite">gemini-2.5-flash-lite (경량 안정)</option>
-              <option value="gemini-3.5-flash">gemini-3.5-flash (정식 Flash 고정밀)</option>
-              <option value="gemini-2.5-flash">gemini-2.5-flash (정식 Flash 안정)</option>
-              <option value="gemini-3-flash-preview">gemini-3-flash-preview</option>
+              <option value="gemini-3.1-flash-lite">gemini-3.1-flash-lite (경량 보조)</option>
+              <option value="gemini-3.6-flash">gemini-3.6-flash (정식 Flash)</option>
+              <option value="gemini-3.8-flash">gemini-3.8-flash (고정밀 Flash)</option>
             </select>
           </div>
         </div>
@@ -3764,27 +3762,90 @@
       };
     }
 
-    /* ---- Gemini Vision API Config & Caller (Detect vs OCR Split) ---- */
+    /* ---- Gemini Vision API Config & Caller (Detect vs OCR Split + Dead Model Auto-Ban) ---- */
     const GEMINI_CFG_KEY = 'medsnap_gemini_cfg_v1';
-    const DEFAULT_DETECT_MODEL = 'gemini-3.5-flash';
+    const GEMINI_BANNED_KEY = 'medsnap_gemini_banned_v1';
+    const DEFAULT_DETECT_MODEL = 'gemini-4-hydrogen';
     const DEFAULT_OCR_MODEL = 'gemini-3.5-flash-lite';
     const DEFAULT_GEMINI_MODEL = DEFAULT_OCR_MODEL;
     const GEMINI_DETECT_FALLBACK_CHAIN = [
-      'gemini-3.5-flash',
-      'gemini-2.5-pro',
-      'gemini-2.5-flash',
-      'gemini-3-pro-preview',
-      'gemini-3-flash-preview',
-      'gemini-3.5-flash-lite',
-      'gemini-2.5-flash-lite'
+      'gemini-4-hydrogen',
+      'gemini-3.8-flash',
+      'gemini-3.6-flash',
+      'gemini-3.5-flash-lite'
     ];
     const GEMINI_OCR_FALLBACK_CHAIN = [
       'gemini-3.5-flash-lite',
-      'gemini-2.5-flash-lite',
-      'gemini-3.5-flash',
-      'gemini-2.5-flash',
-      'gemini-3-flash-preview'
+      'gemini-3.1-flash-lite',
+      'gemini-3.6-flash',
+      'gemini-3.8-flash'
     ];
+
+    function normalizeModelName(name) {
+      return String(name || '').replace(/^models\//, '').trim();
+    }
+
+    // Known retired/deprecated Gemini models (immediately excluded everywhere)
+    function isKnownDeadGeminiModel(name) {
+      const clean = normalizeModelName(name).toLowerCase();
+      if (!clean) return true;
+      return (
+        /^gemini-(?:1\.|2\.0|2\.5)/.test(clean) ||
+        clean === 'gemini-3.5-flash' ||
+        clean === 'gemini-3-pro-preview' ||
+        clean === 'gemini-3-flash-preview' ||
+        clean === 'gemini-4-argon'
+      );
+    }
+
+    function loadBannedModels() {
+      try {
+        const raw = localStorage.getItem(GEMINI_BANNED_KEY);
+        const arr = raw ? JSON.parse(raw) : [];
+        return new Set(Array.isArray(arr) ? arr.map(normalizeModelName).filter(Boolean) : []);
+      } catch (_) {
+        return new Set();
+      }
+    }
+
+    function isModelBanned(name) {
+      const clean = normalizeModelName(name);
+      if (!clean) return true;
+      if (isKnownDeadGeminiModel(clean)) return true;
+      return loadBannedModels().has(clean);
+    }
+
+    function pruneDeadModelOptions() {
+      ['geminiDetectModelSelect', 'geminiModelSelect'].forEach(selId => {
+        const sel = document.getElementById(selId);
+        if (!sel) return;
+        Array.from(sel.options).forEach(opt => {
+          if (isModelBanned(opt.value)) opt.remove();
+        });
+      });
+    }
+
+    function banDeadModel(name) {
+      const clean = normalizeModelName(name);
+      if (!clean) return;
+      const set = loadBannedModels();
+      if (!set.has(clean)) {
+        set.add(clean);
+        try {
+          localStorage.setItem(GEMINI_BANNED_KEY, JSON.stringify(Array.from(set)));
+        } catch (_) {}
+      }
+      if (geminiLastWorkingByTask.detect === clean) geminiLastWorkingByTask.detect = null;
+      if (geminiLastWorkingByTask.ocr === clean) geminiLastWorkingByTask.ocr = null;
+      pruneDeadModelOptions();
+    }
+
+    function pickFirstLiveModel(chain, fallback) {
+      for (const m of chain) {
+        if (!isModelBanned(m)) return m;
+      }
+      return fallback;
+    }
 
     function loadGeminiConfig() {
       try {
@@ -3792,23 +3853,24 @@
         if (!raw) return null;
         const cfg = JSON.parse(raw);
         if (!cfg) return null;
-        // One-time migration to split detectModel (high accuracy) and ocrModel (fast flash-lite)
         let changed = false;
-        if (cfg.apiKey && !localStorage.getItem('medsnap_split_models_v1')) {
-          localStorage.setItem('medsnap_split_models_v1', '1');
-          const prev = String(cfg.model || '').replace(/^models\//, '').trim();
-          if (!cfg.detectModel) {
-            cfg.detectModel = (prev && !/flash-lite/i.test(prev)) ? prev : DEFAULT_DETECT_MODEL;
-            changed = true;
-          }
-          if (!cfg.ocrModel) {
-            cfg.ocrModel = DEFAULT_OCR_MODEL;
-            cfg.model = cfg.ocrModel;
-            changed = true;
-          }
+
+        // Clean out any retired/banned models saved from earlier versions
+        let det = normalizeModelName(cfg.detectModel);
+        let ocr = normalizeModelName(cfg.ocrModel || cfg.model);
+
+        if (!det || isModelBanned(det)) {
+          det = pickFirstLiveModel(GEMINI_DETECT_FALLBACK_CHAIN, DEFAULT_DETECT_MODEL);
+          changed = true;
         }
-        if (!cfg.detectModel) cfg.detectModel = DEFAULT_DETECT_MODEL;
-        if (!cfg.ocrModel) cfg.ocrModel = (cfg.model && /flash-lite/i.test(cfg.model)) ? cfg.model : DEFAULT_OCR_MODEL;
+        if (!ocr || isModelBanned(ocr)) {
+          ocr = pickFirstLiveModel(GEMINI_OCR_FALLBACK_CHAIN, DEFAULT_OCR_MODEL);
+          changed = true;
+        }
+        cfg.detectModel = det;
+        cfg.ocrModel = ocr;
+        cfg.model = ocr;
+
         if (changed) localStorage.setItem(GEMINI_CFG_KEY, JSON.stringify(cfg));
         return cfg;
       } catch (_) {
@@ -3817,10 +3879,12 @@
     }
 
     function saveGeminiConfig(cfg) {
+      const det = normalizeModelName(cfg.detectModel);
+      const ocr = normalizeModelName(cfg.ocrModel || cfg.model);
       const normalized = {
         ...cfg,
-        detectModel: String(cfg.detectModel || DEFAULT_DETECT_MODEL).replace(/^models\//, ''),
-        ocrModel: String(cfg.ocrModel || cfg.model || DEFAULT_OCR_MODEL).replace(/^models\//, '')
+        detectModel: (!det || isModelBanned(det)) ? pickFirstLiveModel(GEMINI_DETECT_FALLBACK_CHAIN, DEFAULT_DETECT_MODEL) : det,
+        ocrModel: (!ocr || isModelBanned(ocr)) ? pickFirstLiveModel(GEMINI_OCR_FALLBACK_CHAIN, DEFAULT_OCR_MODEL) : ocr
       };
       normalized.model = normalized.ocrModel;
       localStorage.setItem(GEMINI_CFG_KEY, JSON.stringify(normalized));
@@ -3829,7 +3893,8 @@
     function ensureModelOption(modelName, labelSuffix = '', selectId = 'geminiModelSelect') {
       const sel = document.getElementById(selectId);
       if (!sel || !modelName) return;
-      const clean = String(modelName).replace(/^models\//, '');
+      const clean = normalizeModelName(modelName);
+      if (isModelBanned(clean)) return;
       let opt = Array.from(sel.options).find(o => o.value === clean);
       if (!opt) {
         opt = document.createElement('option');
@@ -3841,6 +3906,7 @@
     }
 
     function renderGeminiUI() {
+      pruneDeadModelOptions();
       const cfg = loadGeminiConfig();
       const statusPill = document.getElementById('geminiStatusPill');
       const imgqBadge = document.getElementById('imgqGeminiBadge');
@@ -3849,8 +3915,8 @@
 
       if (cfg && cfg.apiKey) {
         document.getElementById('geminiApiKeyInput').value = cfg.apiKey;
-        const detLabel = (cfg.detectModel || DEFAULT_DETECT_MODEL).replace(/^models\//, '');
-        const ocrLabel = (cfg.ocrModel || DEFAULT_OCR_MODEL).replace(/^models\//, '');
+        const detLabel = normalizeModelName(cfg.detectModel || DEFAULT_DETECT_MODEL);
+        const ocrLabel = normalizeModelName(cfg.ocrModel || DEFAULT_OCR_MODEL);
         ensureModelOption(detLabel, '', 'geminiDetectModelSelect');
         ensureModelOption(ocrLabel, '', 'geminiModelSelect');
         const detShort = detLabel.replace(/^gemini-/, '');
@@ -3859,7 +3925,7 @@
         statusPill.textContent = `✨ 연결됨 (탐지 ${detShort} · OCR ${ocrShort})`;
         imgqBadge.className = 'pill pill-green';
         imgqBadge.textContent = `✨ 탐지:${detShort} · OCR:${ocrShort}`;
-        meta.textContent = `네모 탐지: ${detLabel} (1500px 고해상도) · 개별 OCR: ${ocrLabel} · API 키는 현재 기기 브라우저에만 저장됩니다.`;
+        meta.textContent = `네모 탐지: ${detLabel} (1500px 고해상도 · 최대 45초 대기) · 개별 OCR: ${ocrLabel} · 중단된 구형 모델은 자동 제외됩니다.`;
         if (engineSel && !localStorage.getItem('medsnap_ocr_engine_manual')) {
           engineSel.value = 'gemini';
         }
@@ -3905,28 +3971,34 @@
       const data = await res.json();
       const models = (data.models || [])
         .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
-        .map(m => String(m.name || '').replace(/^models\//, ''))
-        .filter(name => /^gemini-/i.test(name) && !/(embedding|tts|audio|live|imagen|veo|robotics)/i.test(name));
+        .map(m => normalizeModelName(m.name))
+        .filter(name =>
+          /^gemini-/i.test(name) &&
+          !/(embedding|tts|audio|live|imagen|veo|robotics|transcribe|image|omni|genie)/i.test(name) &&
+          !isModelBanned(name)
+        );
 
       return Array.from(new Set(models));
     }
 
     function sortModelsForTask(models, taskType) {
-      const list = [...(models || [])];
+      const list = [...(models || [])].filter(m => !isModelBanned(m));
       const score = (n) => {
         let s = 0;
         const ver = n.match(/gemini-(\d+(?:\.\d+)?)/i);
         if (ver) s += parseFloat(ver[1]) * 100;
         if (taskType === 'detect') {
           if (n === DEFAULT_DETECT_MODEL) s += 1000;
-          if (/pro/i.test(n)) s += 85;
+          if (/hydrogen/i.test(n)) s += 120;
+          else if (/carbon|neon|pro/i.test(n)) s += 90;
           else if (/flash-lite/i.test(n)) s += 20;
-          else if (/flash/i.test(n)) s += 80;
+          else if (/flash/i.test(n)) s += 85;
         } else {
           if (n === DEFAULT_OCR_MODEL) s += 1000;
-          if (/flash-lite/i.test(n)) s += 90;
-          else if (/flash/i.test(n)) s += 55;
-          else if (/pro/i.test(n)) s += 15;
+          if (/flash-lite/i.test(n)) s += 110;
+          else if (/flash/i.test(n)) s += 65;
+          else if (/hydrogen/i.test(n)) s += 50;
+          else if (/carbon|neon|pro/i.test(n)) s += 15;
         }
         if (/latest|preview/i.test(n)) s -= 4;
         return s;
@@ -4422,8 +4494,8 @@
       const lastWorking = geminiLastWorkingByTask[taskType] || null;
       const base = [];
       const add = (m) => {
-        const clean = String(m || '').replace(/^models\//, '').trim();
-        if (clean && !base.includes(clean)) base.push(clean);
+        const clean = normalizeModelName(m);
+        if (clean && !isModelBanned(clean) && !base.includes(clean)) base.push(clean);
       };
       add(preferredModel);
       if (lastWorking && !isModelCoolingDown(lastWorking)) {
@@ -4441,7 +4513,11 @@
           healthy.unshift(lastWorking);
         }
       }
-      return [...healthy, ...cooled];
+      const result = [...healthy, ...cooled];
+      if (!result.length) {
+        return [taskType === 'detect' ? DEFAULT_DETECT_MODEL : DEFAULT_OCR_MODEL];
+      }
+      return result;
     }
 
     async function callGeminiJsonWithFallback(cfg, parts, responseSchema, ctrlOpts = {}) {
@@ -4451,11 +4527,13 @@
         : (cfg.ocrModel || cfg.model || DEFAULT_OCR_MODEL);
       const tryModels = buildGeminiTryModels(preferredModel, taskType);
       const signal = ctrlOpts.signal || null;
-      const perReqTimeoutMs = ctrlOpts.perReqTimeoutMs || 16000;
-      const maxTotalMs = ctrlOpts.maxTotalMs || 32000;
+      const perReqTimeoutMs = ctrlOpts.perReqTimeoutMs || (taskType === 'detect' ? 45000 : 16000);
+      const maxTotalMs = ctrlOpts.maxTotalMs || (taskType === 'detect' ? 95000 : 32000);
+      const retrySameOnOverload = Boolean(ctrlOpts.retrySameOnOverload);
       const onModelTry = typeof ctrlOpts.onModelTry === 'function' ? ctrlOpts.onModelTry : null;
       const startedAt = Date.now();
       let lastErr = null;
+      let hadBannedPrimary = false;
 
       for (let mIdx = 0; mIdx < tryModels.length; mIdx++) {
         if (signal && signal.aborted) {
@@ -4471,7 +4549,9 @@
         }
 
         const modelName = tryModels[mIdx];
-        if (onModelTry) onModelTry(modelName);
+        if (isModelBanned(modelName)) continue;
+
+        if (onModelTry) onModelTry(modelName, perReqTimeoutMs);
         const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelName)}:generateContent?key=${encodeURIComponent(cfg.apiKey)}`;
         const genConfig = {
           temperature: 0.1,
@@ -4484,114 +4564,139 @@
           generationConfig: genConfig
         });
 
-        const remainingMs = Math.max(8000, maxTotalMs - (Date.now() - startedAt));
-        const reqTimeout = Math.min(perReqTimeoutMs, remainingMs);
-
-        let res;
-        try {
-          res = await fetchWithTimeoutAndSignal(
-            url,
-            {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body
-            },
-            reqTimeout,
-            signal
-          );
-        } catch (netErr) {
-          if (netErr && (netErr.code === 'USER_SKIP' || netErr.code === 'USER_STOP' || netErr.code === 'ABORTED')) {
-            throw netErr;
-          }
-          if (netErr && netErr.code === 'TIMEOUT') {
-            markModelCooldown(modelName, 90000);
-            lastErr = new Error(`${modelName.replace(/^gemini-/, '')} 응답 시간 초과`);
-            lastErr.code = 'TIMEOUT';
-            continue; // immediately try next fallback model!
-          }
-          markModelCooldown(modelName, 45000);
-          lastErr = new Error('네트워크 연결 오류: ' + (netErr?.message || '요청 실패'));
-          continue;
-        }
-
-        if (res.status === 429) {
-          markModelCooldown(modelName, 75000);
-          lastErr = new Error(`요청 한도 초과(429, ${modelName.replace(/^gemini-/, '')})`);
-          continue; // immediately try next model instead of stalling!
-        }
-
-        if (!res.ok) {
-          const errData = await res.json().catch(() => ({}));
-          const msg = errData?.error?.message || `HTTP ${res.status}`;
-          const isModelIssue =
-            res.status === 404 ||
-            /no longer available|not found|deprecated|update your code/i.test(msg);
-          const isOverload =
-            res.status === 503 ||
-            res.status === 500 ||
-            res.status === 502 ||
-            res.status === 504 ||
-            /high demand|overloaded|temporarily unavailable|unavailable|try again|resource exhausted/i.test(msg);
-
-          if (isOverload) {
-            markModelCooldown(modelName, 90000);
-            lastErr = new Error(`서버 혼잡(${res.status}, ${modelName.replace(/^gemini-/, '')})`);
-            continue; // immediately switch to next Flash model!
+        const maxAttemptsForThisModel = retrySameOnOverload ? 2 : 1;
+        for (let attempt = 0; attempt < maxAttemptsForThisModel; attempt++) {
+          if (signal && signal.aborted) {
+            const e = new Error('요청이 중단되었습니다.');
+            e.code = signal.reason || 'ABORTED';
+            throw e;
           }
 
-          if (isModelIssue) {
-            markModelCooldown(modelName, 600000);
-            lastErr = new Error(msg);
-            const suggested = parseSuggestedModelFromError(msg);
-            if (suggested && !tryModels.includes(suggested)) tryModels.splice(mIdx + 1, 0, suggested);
-            continue;
-          }
+          const remainingMs = Math.max(10000, maxTotalMs - (Date.now() - startedAt));
+          const reqTimeout = Math.min(perReqTimeoutMs, remainingMs);
 
-          if (res.status === 400 && responseSchema && /schema|response_schema/i.test(msg)) {
-            const fallbackRes = await fetchWithTimeoutAndSignal(
+          let res;
+          try {
+            res = await fetchWithTimeoutAndSignal(
               url,
               {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({
-                  contents: [{ parts }],
-                  generationConfig: { temperature: 0.1, responseMimeType: 'application/json' }
-                })
+                body
               },
               reqTimeout,
               signal
             );
-            if (fallbackRes.ok) {
-              const fbData = await fallbackRes.json();
-              const fbText = fbData?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
-              if (fbText) {
-                geminiLastWorkingByTask[taskType] = modelName;
-                geminiModelCooldowns.delete(modelName);
-                return { parsed: extractJsonObject(fbText), usedModel: modelName };
+          } catch (netErr) {
+            if (netErr && (netErr.code === 'USER_SKIP' || netErr.code === 'USER_STOP' || netErr.code === 'ABORTED')) {
+              throw netErr;
+            }
+            if (netErr && netErr.code === 'TIMEOUT') {
+              markModelCooldown(modelName, 90000);
+              lastErr = new Error(`${modelName.replace(/^gemini-/, '')} 응답 시간 초과 (${Math.round(reqTimeout / 1000)}초)`);
+              lastErr.code = 'TIMEOUT';
+              break; // try next fallback model
+            }
+            markModelCooldown(modelName, 45000);
+            lastErr = new Error('네트워크 연결 오류: ' + (netErr?.message || '요청 실패'));
+            break;
+          }
+
+          if (res.status === 429) {
+            const errData429 = await res.json().catch(() => ({}));
+            const msg429 = errData429?.error?.message || '';
+            if (/not available on the free tier|limit:\s*0/i.test(msg429)) {
+              banDeadModel(modelName);
+              if (mIdx === 0) hadBannedPrimary = true;
+              if (!lastErr) lastErr = new Error(`${modelName.replace(/^gemini-/, '')} 무료 티어 미지원 (자동 제외됨)`);
+              break;
+            }
+            markModelCooldown(modelName, 75000);
+            lastErr = new Error(`요청 한도 초과(429, ${modelName.replace(/^gemini-/, '')})`);
+            break;
+          }
+
+          if (!res.ok) {
+            const errData = await res.json().catch(() => ({}));
+            const msg = errData?.error?.message || `HTTP ${res.status}`;
+            const isModelDead =
+              res.status === 404 ||
+              /no longer available|not found|deprecated|update your code|not available on the free tier/i.test(msg);
+            const isOverload =
+              res.status === 503 ||
+              res.status === 500 ||
+              res.status === 502 ||
+              res.status === 504 ||
+              /high demand|overloaded|temporarily unavailable|unavailable|try again|resource exhausted/i.test(msg);
+
+            if (isModelDead) {
+              // Permanently OUT! Never try this retired/unavailable model again
+              banDeadModel(modelName);
+              if (mIdx === 0) hadBannedPrimary = true;
+              if (!lastErr) lastErr = new Error(`지원 종료 모델 자동 제외됨 (${modelName.replace(/^gemini-/, '')})`);
+              const suggested = parseSuggestedModelFromError(msg);
+              if (suggested && !isModelBanned(suggested) && !tryModels.includes(suggested)) {
+                tryModels.splice(mIdx + 1, 0, suggested);
+              }
+              break;
+            }
+
+            if (isOverload) {
+              lastErr = new Error(`서버 혼잡(${res.status}, ${modelName.replace(/^gemini-/, '')})`);
+              if (attempt + 1 < maxAttemptsForThisModel && (Date.now() - startedAt) + 6000 < maxTotalMs) {
+                await abortableSleepMs(3000, signal);
+                continue; // calmly retry the SAME model once before switching
+              }
+              markModelCooldown(modelName, 90000);
+              break;
+            }
+
+            if (res.status === 400 && responseSchema && /schema|response_schema/i.test(msg)) {
+              const fallbackRes = await fetchWithTimeoutAndSignal(
+                url,
+                {
+                  method: 'POST',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    contents: [{ parts }],
+                    generationConfig: { temperature: 0.1, responseMimeType: 'application/json' }
+                  })
+                },
+                reqTimeout,
+                signal
+              );
+              if (fallbackRes.ok) {
+                const fbData = await fallbackRes.json();
+                const fbText = fbData?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
+                if (fbText) {
+                  geminiLastWorkingByTask[taskType] = modelName;
+                  geminiModelCooldowns.delete(modelName);
+                  return { parsed: extractJsonObject(fbText), usedModel: modelName };
+                }
               }
             }
+            if (res.status === 400 || res.status === 403) {
+              throw new Error(`Gemini API 오류(${res.status}): ${msg}`);
+            }
+            throw new Error(msg);
           }
-          if (res.status === 400 || res.status === 403) {
-            throw new Error(`Gemini API 오류(${res.status}): ${msg}`);
-          }
-          throw new Error(msg);
-        }
 
-        const data = await res.json();
-        const textPart = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
-        if (!textPart) {
-          lastErr = new Error('Gemini가 빈 응답을 반환했습니다.');
-          continue;
+          const data = await res.json();
+          const textPart = data?.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
+          if (!textPart) {
+            lastErr = new Error('Gemini가 빈 응답을 반환했습니다.');
+            break;
+          }
+          geminiLastWorkingByTask[taskType] = modelName;
+          geminiModelCooldowns.delete(modelName);
+          if (hadBannedPrimary && mIdx > 0) {
+            if (taskType === 'detect') cfg.detectModel = modelName;
+            else cfg.ocrModel = modelName;
+            saveGeminiConfig(cfg);
+            renderGeminiUI();
+          }
+          return { parsed: extractJsonObject(textPart), usedModel: modelName };
         }
-        geminiLastWorkingByTask[taskType] = modelName;
-        geminiModelCooldowns.delete(modelName);
-        if (mIdx > 0 && lastErr && /not found|available|deprecated/i.test(lastErr.message || '')) {
-          if (taskType === 'detect') cfg.detectModel = modelName;
-          else cfg.ocrModel = modelName;
-          saveGeminiConfig(cfg);
-          renderGeminiUI();
-        }
-        return { parsed: extractJsonObject(textPart), usedModel: modelName };
       }
       throw lastErr || new Error('Gemini API 호출에 실패했습니다.');
     }
@@ -5098,7 +5203,7 @@
           { inline_data: { mime_type: 'image/jpeg', data: base64Data } }
         ],
         schema,
-        { taskType: 'detect', signal, perReqTimeoutMs: 20000, maxTotalMs: 38000, onModelTry }
+        { taskType: 'detect', signal, perReqTimeoutMs: 45000, maxTotalMs: 95000, retrySameOnOverload: true, onModelTry }
       );
 
       let rawList = [];
@@ -5170,20 +5275,26 @@
       }
 
       mcAiAbortCtrl = new AbortController();
-      const startMs = Date.now();
+      let modelStartMs = Date.now();
       let activeModelShort = (cfg.detectModel || DEFAULT_DETECT_MODEL).replace(/^gemini-/, '');
+      let activeLimitSec = 45;
       const updateMcStatus = () => {
-        const sec = Math.floor((Date.now() - startMs) / 1000);
+        const sec = Math.floor((Date.now() - modelStartMs) / 1000);
         const txtEl = document.getElementById('mcLoadingText');
         if (txtEl) {
-          txtEl.textContent = `✨ [${pg.name}] ${activeModelShort} 고해상도 네모 탐지 중...${sec >= 2 ? ` (${sec}초)` : ''}`;
+          txtEl.textContent = `✨ [${pg.name}] ${activeModelShort} 고해상도 네모 탐지 중...${sec >= 2 ? ` (${sec}초 / 최대 ${activeLimitSec}초)` : ''}`;
         }
       };
       setMcAiLoading(true, `✨ [${pg.name}] ${activeModelShort} 고해상도 네모 탐지 중...`);
       const mcTimer = setInterval(updateMcStatus, 1000);
       try {
-        const resDet = await callGeminiDetectQuestionBoxes(pg.imgEl, cfg, mcAiAbortCtrl.signal, (mName) => {
-          activeModelShort = String(mName || '').replace(/^gemini-/, '');
+        const resDet = await callGeminiDetectQuestionBoxes(pg.imgEl, cfg, mcAiAbortCtrl.signal, (mName, limitMs) => {
+          const nextShort = String(mName || '').replace(/^gemini-/, '');
+          if (nextShort !== activeModelShort) {
+            activeModelShort = nextShort;
+            modelStartMs = Date.now();
+          }
+          if (limitMs) activeLimitSec = Math.round(limitMs / 1000);
           updateMcStatus();
         });
         const detected = Array.isArray(resDet) ? resDet : (resDet?.boxes || []);
@@ -9367,6 +9478,7 @@
       document.getElementById('btnGeminiClear').addEventListener('click', () => {
         if (!confirm('이 기기에 저장된 Gemini API 키를 지울까요?')) return;
         localStorage.removeItem(GEMINI_CFG_KEY);
+        localStorage.removeItem(GEMINI_BANNED_KEY);
         document.getElementById('geminiApiKeyInput').value = '';
         renderGeminiUI();
         showToast('Gemini API 키가 지워졌습니다.');
