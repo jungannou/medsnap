@@ -2018,6 +2018,7 @@
           <span><span class="kbd">H</span> 발문 토글</span>
           <span><span class="kbd">C</span> 선지 토글</span>
           <span><span class="kbd">[</span> / <span class="kbd">]</span> 여러 사진 전환</span>
+          <span><span class="kbd">G</span> Gemini 새 채팅으로 공유</span>
         </div>
       </div>
     </section>
@@ -7037,6 +7038,7 @@
             <div class="row-between">
               <span class="pill ${pillCls}">${pillText}</span>
               <div class="row" style="gap: 4px;">
+                <button class="btn btn-primary btn-sm" onclick="askGeminiCurrentCard()" title="사진+텍스트를 한 장으로 묶어 Gemini 새 채팅으로 공유 [G]">✨ Gemini 질문</button>
                 <button class="btn btn-ghost btn-sm" onclick="retryCurrentCard()" title="이 문제만 다시 풀기">↺ 다시 풀기</button>
                 <button class="btn btn-ghost btn-sm" onclick="openEditModal('${currentCard.id}')">✎ 병명·해설 편집</button>
               </div>
@@ -7099,6 +7101,7 @@
                 <span class="study-nav-pos">${studyIndex + 1} / ${studyQueue.length}</span>
                 <button type="button" class="study-nav-btn" onclick="skipNextStudyCard()" ${!hasNext ? 'disabled' : ''} title="다음 문제 (→)">→</button>
               </div>
+              <button class="btn btn-sm" onclick="askGeminiCurrentCard()" title="현재 카드를 Gemini 새 채팅으로 공유 [G]">✨ Gemini</button>
               <button class="btn btn-ghost btn-sm" onclick="openEditModal('${currentCard.id}')">편집</button>
             </div>
           </div>
@@ -7245,6 +7248,521 @@
       currentGradeResult = null;
       renderStudyStage();
     };
+    /* ---- Share Current Card to Gemini New Chat (Composite Card Image + Text) ---- */
+    let geminiShareBusy = false;
+
+    function loadImgForCanvas(src) {
+      return new Promise((resolve) => {
+        if (!src) { resolve(null); return; }
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => resolve(img);
+        img.onerror = () => resolve(null);
+        img.src = src;
+      });
+    }
+
+    function wrapCanvasLines(ctx, text, maxWidth) {
+      const paragraphs = String(text || '').replace(/\r\n/g, '\n').split('\n');
+      const out = [];
+      for (const para of paragraphs) {
+        if (!para.trim()) {
+          out.push('');
+          continue;
+        }
+        let line = '';
+        for (let i = 0; i < para.length; i++) {
+          const ch = para[i];
+          const test = line + ch;
+          if (ctx.measureText(test).width > maxWidth && line.length > 0) {
+            // Try to break cleanly at last space for English words if close to end
+            const lastSp = line.lastIndexOf(' ');
+            if (lastSp > line.length * 0.55 && /[A-Za-z0-9]/.test(ch)) {
+              out.push(line.slice(0, lastSp));
+              line = line.slice(lastSp + 1) + ch;
+            } else {
+              out.push(line);
+              line = ch === ' ' ? '' : ch;
+            }
+          } else {
+            line = test;
+          }
+        }
+        if (line) out.push(line);
+      }
+      return out;
+    }
+
+    function drawRoundRect(ctx, x, y, w, h, r) {
+      const rad = Math.min(r, w / 2, h / 2);
+      ctx.beginPath();
+      ctx.moveTo(x + rad, y);
+      ctx.arcTo(x + w, y, x + w, y + h, rad);
+      ctx.arcTo(x + w, y + h, x, y + h, rad);
+      ctx.arcTo(x, y + h, x, y, rad);
+      ctx.arcTo(x, y, x + w, y, rad);
+      ctx.closePath();
+    }
+
+    function buildGeminiSharePrompt(card, includeAnswer) {
+      const lines = [];
+      lines.push('[의학 문제 해설 요청]');
+      if (card.deck) lines.push(`덱: ${card.deck}`);
+
+      const rawStem = String(card.stem || '').trim();
+      if (rawStem) {
+        const stemOut = includeAnswer
+          ? stripClozeMarkup(rawStem)
+          : rawStem.replace(/\{\{[^}]+\}\}/g, '[  ?  ]');
+        lines.push('');
+        lines.push(`발문:\n${stemOut}`);
+      }
+
+      const cCount = getChoiceCount(card);
+      const correctSet = new Set(includeAnswer ? getCorrectChoiceIndices(card) : []);
+      const pickedSet = new Set(includeAnswer ? selectedMcqIndices : []);
+      if (cCount > 0) {
+        lines.push('');
+        lines.push('선지:');
+        for (let i = 0; i < cCount; i++) {
+          const chTxt = (card.choices && card.choices[i]) || (card.choiceImages && card.choiceImages[i] ? '(사진 선지)' : '');
+          const marks = [];
+          if (correctSet.has(i)) marks.push('정답');
+          if (pickedSet.has(i) && !correctSet.has(i)) marks.push('내가 고른 오답');
+          const tag = marks.length ? ` [${marks.join(', ')}]` : '';
+          lines.push(`${i + 1}) ${chTxt}${tag}`);
+        }
+      }
+
+      if (includeAnswer && card.answer) {
+        lines.push('');
+        lines.push(`정답: ${card.answer}`);
+      }
+
+      lines.push('');
+      if (includeAnswer) {
+        lines.push('이 문제의 정답 근거와 나머지 오답 선지들의 감별 포인트를 핵심 위주로 알기 쉽게 설명해 주세요.');
+      } else {
+        lines.push('이 문제의 정답과 각 선지별 핵심 감별 포인트를 알기 쉽게 설명해 주세요.');
+      }
+      return lines.join('\n');
+    }
+
+    async function renderCardToCompositeBlob(card, includeAnswer) {
+      const W = 1120;
+      const PAD = 38;
+      const INNER_W = W - PAD * 2;
+      const FONT_FAMILY = '-apple-system, BlinkMacSystemFont, "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
+
+      const stemImgSrcs = Array.isArray(card.images) ? card.images.slice(0, 4) : [];
+      const choiceImgSrcs = hasChoiceImages(card) ? card.choiceImages.slice(0, 5) : [];
+
+      const [loadedStemImgs, loadedChoiceImgs] = await Promise.all([
+        Promise.all(stemImgSrcs.map(loadImgForCanvas)),
+        Promise.all(choiceImgSrcs.map(loadImgForCanvas))
+      ]);
+      const validStemImgs = loadedStemImgs.filter(Boolean);
+      const hasValidChoiceImgs = loadedChoiceImgs.some(Boolean);
+
+      // Measure layout using a tiny scratch canvas
+      const mCanvas = document.createElement('canvas');
+      mCanvas.width = 10;
+      mCanvas.height = 10;
+      const mCtx = mCanvas.getContext('2d');
+
+      const correctSet = new Set(includeAnswer ? getCorrectChoiceIndices(card) : []);
+      const pickedSet = new Set(includeAnswer ? selectedMcqIndices : []);
+      const cCount = getChoiceCount(card);
+
+      let y = PAD;
+      // 1. Header bar
+      const HEADER_H = 44;
+      y += HEADER_H + 18;
+
+      // 2. Stem images block
+      let stemImgLayout = [];
+      if (validStemImgs.length === 1) {
+        const im = validStemImgs[0];
+        const maxH = 540;
+        const scale = Math.min(INNER_W / im.width, maxH / im.height, 1.8);
+        const dw = Math.round(im.width * scale);
+        const dh = Math.round(im.height * scale);
+        stemImgLayout.push({ img: im, x: PAD + Math.round((INNER_W - dw) / 2), y, w: dw, h: dh });
+        y += dh + 20;
+      } else if (validStemImgs.length >= 2) {
+        const gap = 14;
+        const cols = 2;
+        const cellW = Math.floor((INNER_W - gap) / cols);
+        const maxCellH = 340;
+        for (let r = 0; r < Math.ceil(validStemImgs.length / cols); r++) {
+          const rowImgs = validStemImgs.slice(r * cols, r * cols + cols);
+          let rowH = 0;
+          const rowItems = rowImgs.map((im, ci) => {
+            const sc = Math.min(cellW / im.width, maxCellH / im.height, 1.5);
+            const dw = Math.round(im.width * sc);
+            const dh = Math.round(im.height * sc);
+            if (dh > rowH) rowH = dh;
+            return { img: im, ci, dw, dh };
+          });
+          rowItems.forEach(it => {
+            const cx = PAD + it.ci * (cellW + gap) + Math.round((cellW - it.dw) / 2);
+            const cy = y + Math.round((rowH - it.dh) / 2);
+            stemImgLayout.push({ img: it.img, x: cx, y: cy, w: it.dw, h: it.dh });
+          });
+          y += rowH + gap;
+        }
+        y += 8;
+      }
+
+      // 3. Stem text
+      const rawStem = String(card.stem || '').trim();
+      const stemDisplay = rawStem
+        ? (includeAnswer ? stripClozeMarkup(rawStem) : rawStem.replace(/\{\{[^}]+\}\}/g, '[  ?  ]'))
+        : '';
+      mCtx.font = `600 26px ${FONT_FAMILY}`;
+      const stemLines = stemDisplay ? wrapCanvasLines(mCtx, stemDisplay, INNER_W - 28) : [];
+      const STEM_LH = 39;
+      let stemBox = null;
+      if (stemLines.length) {
+        const sh = stemLines.length * STEM_LH + 30;
+        stemBox = { x: PAD, y, w: INNER_W, h: sh, lines: stemLines };
+        y += sh + 16;
+      }
+
+      // 4. Choices (Photo Grid or Text List)
+      const choiceTextBlocks = [];
+      const choicePhotoBlocks = [];
+      if (cCount > 0) {
+        if (hasValidChoiceImgs) {
+          const cols = cCount <= 4 ? 2 : 3;
+          const gap = 14;
+          const cellW = Math.floor((INNER_W - gap * (cols - 1)) / cols);
+          const imgBoxH = 210;
+          mCtx.font = `600 20px ${FONT_FAMILY}`;
+          for (let r = 0; r < Math.ceil(cCount / cols); r++) {
+            let maxCardH = 0;
+            const rowItems = [];
+            for (let col = 0; col < cols; col++) {
+              const ci = r * cols + col;
+              if (ci >= cCount) break;
+              const txt = (card.choices && card.choices[ci]) || '';
+              const capLines = txt ? wrapCanvasLines(mCtx, txt, cellW - 20).slice(0, 3) : [];
+              const capH = capLines.length ? capLines.length * 27 + 12 : 0;
+              const totalH = 38 + imgBoxH + capH + 10;
+              if (totalH > maxCardH) maxCardH = totalH;
+              rowItems.push({ ci, col, img: loadedChoiceImgs[ci] || null, capLines });
+            }
+            for (const it of rowItems) {
+              choicePhotoBlocks.push({
+                ci: it.ci,
+                x: PAD + it.col * (cellW + gap),
+                y,
+                w: cellW,
+                h: maxCardH,
+                imgBoxH,
+                img: it.img,
+                capLines: it.capLines,
+                isCorrect: correctSet.has(it.ci),
+                isWrongPick: pickedSet.has(it.ci) && !correctSet.has(it.ci)
+              });
+            }
+            y += maxCardH + gap;
+          }
+          y += 6;
+        } else {
+          mCtx.font = `500 23px ${FONT_FAMILY}`;
+          const CH_LH = 33;
+          for (let i = 0; i < cCount; i++) {
+            const chTxt = (card.choices && card.choices[i]) || '';
+            const isCorrect = correctSet.has(i);
+            const isWrongPick = pickedSet.has(i) && !isCorrect;
+            const prefix = `${i + 1}) `;
+            const suffix = isCorrect ? '  [✓ 정답]' : (isWrongPick ? '  [✗ 내가 선택한 오답]' : '');
+            const lines = wrapCanvasLines(mCtx, prefix + chTxt + suffix, INNER_W - 36);
+            const bh = lines.length * CH_LH + 22;
+            choiceTextBlocks.push({
+              x: PAD, y, w: INNER_W, h: bh, lines, isCorrect, isWrongPick
+            });
+            y += bh + 9;
+          }
+          y += 8;
+        }
+      }
+
+      // 5. Answer summary box (when revealed and answer exists)
+      let answerBox = null;
+      if (includeAnswer && card.answer && card.answer.trim()) {
+        mCtx.font = `700 24px ${FONT_FAMILY}`;
+        const ansLines = wrapCanvasLines(mCtx, `정답: ${card.answer.trim()}`, INNER_W - 36);
+        const ah = ansLines.length * 35 + 26;
+        answerBox = { x: PAD, y, w: INNER_W, h: ah, lines: ansLines };
+        y += ah + 14;
+      }
+
+      // 6. Bottom instruction bar for Gemini (ensures Gemini gets the exact prompt even if Android drops text!)
+      const footerPrompt = includeAnswer
+        ? '💬 요청: 위 의학 문제의 정답 근거와 나머지 오답 선지들의 핵심 감별 포인트를 알기 쉽게 설명해 주세요.'
+        : '💬 요청: 위 의학 문제의 정답과 각 선지별 핵심 감별 포인트를 알기 쉽게 설명해 주세요.';
+      mCtx.font = `700 22px ${FONT_FAMILY}`;
+      const footerLines = wrapCanvasLines(mCtx, footerPrompt, INNER_W - 36);
+      const FOOTER_H = footerLines.length * 32 + 26;
+      const footerBox = { x: PAD, y, w: INNER_W, h: FOOTER_H, lines: footerLines };
+      y += FOOTER_H + PAD;
+
+      // Render onto final canvas
+      const finalH = Math.min(3800, Math.max(260, y));
+      const canvas = document.createElement('canvas');
+      canvas.width = W;
+      canvas.height = finalH;
+      const ctx = canvas.getContext('2d');
+
+      // Clean white background
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, W, finalH);
+
+      // Draw header
+      drawRoundRect(ctx, PAD, PAD, INNER_W, HEADER_H, 10);
+      ctx.fillStyle = '#eff6ff';
+      ctx.fill();
+      ctx.strokeStyle = '#bfdbfe';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      ctx.fillStyle = '#1d4ed8';
+      ctx.font = `800 20px ${FONT_FAMILY}`;
+      ctx.textBaseline = 'middle';
+      const deckLabel = `MedSnap · ${card.deck || '의학 카드'}`;
+      ctx.fillText(deckLabel, PAD + 16, PAD + HEADER_H / 2);
+
+      // Draw stem images
+      for (const it of stemImgLayout) {
+        drawRoundRect(ctx, it.x - 2, it.y - 2, it.w + 4, it.h + 4, 10);
+        ctx.fillStyle = '#0f172a';
+        ctx.fill();
+        ctx.drawImage(it.img, it.x, it.y, it.w, it.h);
+      }
+
+      // Draw stem text box
+      if (stemBox) {
+        drawRoundRect(ctx, stemBox.x, stemBox.y, stemBox.w, stemBox.h, 12);
+        ctx.fillStyle = '#f8fafc';
+        ctx.fill();
+        ctx.strokeStyle = '#cbd5e1';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        ctx.fillStyle = '#0f172a';
+        ctx.font = `600 26px ${FONT_FAMILY}`;
+        ctx.textBaseline = 'top';
+        let ty = stemBox.y + 15;
+        for (const line of stemBox.lines) {
+          ctx.fillText(line, stemBox.x + 16, ty);
+          ty += STEM_LH;
+        }
+      }
+
+      // Draw text choices
+      for (const b of choiceTextBlocks) {
+        drawRoundRect(ctx, b.x, b.y, b.w, b.h, 10);
+        ctx.fillStyle = b.isCorrect ? '#ecfdf5' : (b.isWrongPick ? '#fef2f2' : '#ffffff');
+        ctx.fill();
+        ctx.strokeStyle = b.isCorrect ? '#10b981' : (b.isWrongPick ? '#ef4444' : '#cbd5e1');
+        ctx.lineWidth = (b.isCorrect || b.isWrongPick) ? 2.5 : 1.5;
+        ctx.stroke();
+
+        ctx.fillStyle = b.isCorrect ? '#065f46' : (b.isWrongPick ? '#991b1b' : '#1e293b');
+        ctx.font = `${b.isCorrect ? '700' : '500'} 23px ${FONT_FAMILY}`;
+        ctx.textBaseline = 'top';
+        let ty = b.y + 11;
+        for (const line of b.lines) {
+          ctx.fillText(line, b.x + 18, ty);
+          ty += 33;
+        }
+      }
+
+      // Draw photo choices grid
+      for (const pb of choicePhotoBlocks) {
+        drawRoundRect(ctx, pb.x, pb.y, pb.w, pb.h, 10);
+        ctx.fillStyle = pb.isCorrect ? '#ecfdf5' : (pb.isWrongPick ? '#fef2f2' : '#f8fafc');
+        ctx.fill();
+        ctx.strokeStyle = pb.isCorrect ? '#10b981' : (pb.isWrongPick ? '#ef4444' : '#cbd5e1');
+        ctx.lineWidth = (pb.isCorrect || pb.isWrongPick) ? 3 : 1.5;
+        ctx.stroke();
+
+        ctx.fillStyle = pb.isCorrect ? '#047857' : (pb.isWrongPick ? '#b91c1c' : '#0f172a');
+        ctx.font = `800 20px ${FONT_FAMILY}`;
+        ctx.textBaseline = 'middle';
+        const badgeTxt = pb.isCorrect ? `${pb.ci + 1}번 ✓ 정답` : (pb.isWrongPick ? `${pb.ci + 1}번 ✗ 오답 선택` : `${pb.ci + 1}번`);
+        ctx.fillText(badgeTxt, pb.x + 12, pb.y + 20);
+
+        const mediaY = pb.y + 38;
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(pb.x + 6, mediaY, pb.w - 12, pb.imgBoxH);
+        if (pb.img) {
+          const sc = Math.min((pb.w - 16) / pb.img.width, (pb.imgBoxH - 8) / pb.img.height, 1.5);
+          const dw = Math.round(pb.img.width * sc);
+          const dh = Math.round(pb.img.height * sc);
+          const dx = pb.x + 6 + Math.round(((pb.w - 12) - dw) / 2);
+          const dy = mediaY + Math.round((pb.imgBoxH - dh) / 2);
+          ctx.drawImage(pb.img, dx, dy, dw, dh);
+        }
+
+        if (pb.capLines.length) {
+          ctx.fillStyle = '#1e293b';
+          ctx.font = `600 20px ${FONT_FAMILY}`;
+          ctx.textBaseline = 'top';
+          let ty = mediaY + pb.imgBoxH + 8;
+          for (const line of pb.capLines) {
+            ctx.fillText(line, pb.x + 10, ty);
+            ty += 27;
+          }
+        }
+      }
+
+      // Draw answer box
+      if (answerBox) {
+        drawRoundRect(ctx, answerBox.x, answerBox.y, answerBox.w, answerBox.h, 10);
+        ctx.fillStyle = '#ecfdf5';
+        ctx.fill();
+        ctx.strokeStyle = '#10b981';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        ctx.fillStyle = '#065f46';
+        ctx.font = `700 24px ${FONT_FAMILY}`;
+        ctx.textBaseline = 'top';
+        let ty = answerBox.y + 13;
+        for (const line of answerBox.lines) {
+          ctx.fillText(line, answerBox.x + 18, ty);
+          ty += 35;
+        }
+      }
+
+      // Draw bottom instruction bar
+      drawRoundRect(ctx, footerBox.x, footerBox.y, footerBox.w, footerBox.h, 10);
+      ctx.fillStyle = '#1e293b';
+      ctx.fill();
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = `700 22px ${FONT_FAMILY}`;
+      ctx.textBaseline = 'top';
+      let fy = footerBox.y + 13;
+      for (const line of footerBox.lines) {
+        ctx.fillText(line, footerBox.x + 18, fy);
+        fy += 32;
+      }
+
+      return new Promise((resolve) => {
+        canvas.toBlob((blob) => resolve(blob), 'image/png');
+      });
+    }
+
+    window.askGeminiCurrentCard = async () => {
+      if (!currentCard || geminiShareBusy) return;
+      clearAutoNextTimer();
+      geminiShareBusy = true;
+
+      const card = currentCard;
+      const includeAnswer = Boolean(isRevealed);
+      const hasAnyPhoto = (Array.isArray(card.images) && card.images.length > 0) || hasChoiceImages(card);
+      const promptText = buildGeminiSharePrompt(card, includeAnswer);
+
+      try {
+        // Case A: Text-only card -> share text directly (or copy + open Gemini new chat)
+        if (!hasAnyPhoto) {
+          if (navigator.share) {
+            try {
+              await navigator.share({
+                title: 'MedSnap 문제 질문',
+                text: promptText
+              });
+              return;
+            } catch (shareErr) {
+              if (shareErr && shareErr.name === 'AbortError') return;
+            }
+          }
+          // Desktop / fallback: copy text + open Gemini new chat
+          let copied = false;
+          try {
+            await navigator.clipboard.writeText(promptText);
+            copied = true;
+          } catch (_) {}
+          window.open('https://gemini.google.com/app', '_blank', 'noopener');
+          showToast(
+            copied
+              ? '✨ 문제 텍스트가 복사되었습니다! 열린 Gemini 새 채팅에서 Ctrl+V로 붙여넣으세요.'
+              : 'Gemini 새 채팅을 열었습니다.',
+            'success'
+          );
+          return;
+        }
+
+        // Case B: Card has photo(s) -> synthesize 1 crisp composite image (photo + stem + choices + answer + prompt!)
+        const blob = await renderCardToCompositeBlob(card, includeAnswer);
+        if (!blob) throw new Error('카드 이미지 생성에 실패했습니다.');
+        const file = new File([blob], `medsnap_q_${Date.now()}.png`, { type: 'image/png' });
+
+        // Try native Web Share API with composite image first (works cleanly with Android Gemini app!)
+        if (navigator.share) {
+          const shortCaption = includeAnswer
+            ? '이 의학 문제의 정답 근거와 각 선지별 해설을 정리해 주세요.'
+            : '이 의학 문제의 정답과 각 선지별 해설을 정리해 주세요.';
+
+          // Try files + text first; if browser/OS rejects combined payload, fall back to files-only
+          let sharePayload = null;
+          if (navigator.canShare && navigator.canShare({ files: [file], text: shortCaption })) {
+            sharePayload = { files: [file], text: shortCaption };
+          } else if (navigator.canShare && navigator.canShare({ files: [file] })) {
+            sharePayload = { files: [file] };
+          }
+
+          if (sharePayload) {
+            try {
+              await navigator.share(sharePayload);
+              return;
+            } catch (shareErr) {
+              if (shareErr && shareErr.name === 'AbortError') return;
+              // If combined share failed (NotAllowedError/DataError), try files-only once
+              if (sharePayload.text && navigator.canShare && navigator.canShare({ files: [file] })) {
+                try {
+                  await navigator.share({ files: [file] });
+                  return;
+                } catch (e2) {
+                  if (e2 && e2.name === 'AbortError') return;
+                }
+              }
+            }
+          }
+        }
+
+        // Desktop / fallback: copy composite PNG image directly to clipboard + open Gemini New Chat!
+        let imgCopied = false;
+        if (navigator.clipboard && window.ClipboardItem) {
+          try {
+            await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+            imgCopied = true;
+          } catch (_) {}
+        }
+
+        if (!imgCopied) {
+          downloadBlob(blob, `medsnap-question-${todayKey()}.png`);
+        }
+
+        window.open('https://gemini.google.com/app', '_blank', 'noopener');
+        showToast(
+          imgCopied
+            ? '✨ 사진+문제가 한 장으로 복사되었습니다! 열린 Gemini 새 채팅에서 Ctrl+V 후 전송하세요.'
+            : '✨ 카드 이미지를 저장하고 Gemini 새 채팅을 열었습니다. 저장된 이미지를 첨부해 주세요.',
+          'success',
+          { duration: 4500 }
+        );
+      } catch (err) {
+        console.error('askGeminiCurrentCard error:', err);
+        showToast('Gemini 공유 실패: ' + (err?.message || '오류'), 'error');
+      } finally {
+        geminiShareBusy = false;
+      }
+    };
+
 
     window.selectStudyChoice = async (idx) => {
       if (!currentCard || isRevealed) return;
@@ -9619,6 +10137,9 @@
           toggleStemHint();
         } else if (e.key.toLowerCase() === 'c') {
           toggleChoiceHint();
+        } else if (e.key.toLowerCase() === 'g') {
+          e.preventDefault();
+          askGeminiCurrentCard();
         } else if (e.key === ']' && currentCard.images?.length > 1) {
           currentImgIdx = (currentImgIdx + 1) % currentCard.images.length;
           renderStudyStage();
