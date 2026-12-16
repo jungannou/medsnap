@@ -3269,7 +3269,7 @@
         const bottom = (vBaseY + vh * 0.16) / scale;
 
         items.push({
-          str: it.str.replace(/[ 	]+/g, ' '),
+          str: it.str.replace(/[\u00a0\t]+/g, ' '),
           x0,
           x1,
           top,
@@ -3431,8 +3431,7 @@
         const paraBreak = isListStart || (endsSentence && (prev.x1 || 0) < refMax * 0.93) || shortPrev;
 
         if (paraBreak) {
-          out += '
-' + curTxt;
+          out += '\n' + curTxt;
           continue;
         }
 
@@ -3453,10 +3452,7 @@
           out += ' ' + curTxt;
         }
       }
-      return out.replace(/
-{3,}/g, '
-
-').trim();
+      return out.replace(/\n{3,}/g, '\n\n').trim();
     }
 
     function parseContinuousExamStream(allItems, pageW, opts = {}) {
@@ -3561,7 +3557,7 @@
         const qItems = [];
         let inExpl = false;
         for (const it of q.items) {
-          if (it.kind === 'TEXT' && /^(?:[ⓘ①②③④⑤]?\s*해설|참고문헌)/.test(it.text)) {
+          if (it.kind === 'TEXT' && /^(?:[ⓘ①②③④⑤]?\s*해설(?:\s|[:：]|$)|참고문헌)/.test(it.text)) {
             inExpl = true;
             const cleaned = it.text.replace(/^[ⓘ①②③④⑤]?\s*해설\s*[:：]?\s*/, '').trim();
             if (cleaned) explLines.push(cleaned);
@@ -3678,8 +3674,7 @@
             stemImages = imgs.map(im => im.dataUrl);
           }
 
-          choices = slotObjs.map(s => joinPdfWrappedLines(s.lines, maxRightX).replace(/
-+/g, ' ').trim());
+          choices = slotObjs.map(s => joinPdfWrappedLines(s.lines, maxRightX).replace(/\n+/g, ' ').trim());
           choiceImages = slotObjs.some(s => s.img) ? slotObjs.map(s => s.img) : [];
           if (detectBlue) {
             slotObjs.forEach((s, ci) => {
@@ -3723,8 +3718,7 @@
           answer: answerText,
           answerChoiceIndex: answerChoiceIndices.length ? answerChoiceIndices[0] : -1,
           answerChoiceIndices,
-          explanation: explLines.join('
-').trim(),
+          explanation: explLines.join('\n').trim(),
           images: stemImages,
           pageImage: q.pageImage,
           sourcePage: q.startPage
