@@ -1583,31 +1583,36 @@
     <section id="view-import" class="view">
       <div class="subtabs">
         <button class="subtab-btn active" data-import-tab="imgq">사진 문제 업로드 (이미지 OCR)</button>
-        <button class="subtab-btn" data-import-tab="pdf">PDF 통째로 자동 분류</button>
+        <button class="subtab-btn" data-import-tab="pdf">📄 연속 시험지 PDF 자동 파싱</button>
         <button class="subtab-btn" data-import-tab="paste">텍스트 + 사진 복붙 등록</button>
       </div>
 
-      <!-- PDF Import Panel -->
+      <!-- Continuous Exam PDF Import Panel -->
       <div id="import-tab-pdf" style="display: none;">
         <div class="card-box">
           <div class="row-between mb-2">
             <div>
-              <h2 style="font-size: 1.15rem;">PDF 기출·강의록 일괄 파싱</h2>
+              <h2 style="font-size: 1.15rem;">📄 연속 시험지 PDF 자동 파싱 (페이지 걸침·파란 정답·사진 선지 자동 인식)</h2>
               <p style="font-size: 0.86rem; color: var(--text-muted); margin-top: 3px;">
-                브라우저 내부에서 직접 사진, 발문, 선지(①-⑤, 1)-5), 1.-5.)를 자동 분류하며 서버로 파일이 전송되지 않습니다.
+                여러 문항이 이어져 있고 페이지 경계에 걸친 디지털 시험지 PDF를 API 키 없이 브라우저에서 수 초 만에 자동 분류합니다. 발문·임상 사진·5지선다 사진 선지·파란색 정답(복수 정답 포함)·해설까지 한 번에 추출합니다.
               </p>
             </div>
+            <span class="pill pill-green">⚡ 로컬 초고속 파싱 · 무료</span>
           </div>
 
           <div class="grid-2 mb-2">
             <div>
-              <label class="label">저장할 덱 이름 (비워두면 PDF 파일명 사용)</label>
-              <input type="text" id="pdfDeckName" class="input" placeholder="예: 이비인후과 두경부 종물 기출" />
+              <label class="label">저장할 덱 이름 (비워두면 시험지 제목 또는 PDF 파일명 사용)</label>
+              <input type="text" id="pdfDeckName" class="input" list="deckSuggestions" placeholder="예: 251031 본2 피부감각계병학 기출" />
             </div>
-            <div style="display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; padding-bottom: 4px;">
+            <div style="display: flex; flex-direction: column; justify-content: flex-end; gap: 7px; padding-bottom: 2px;">
               <label class="checkbox-label">
-                <input type="checkbox" id="optMergeExplain" checked />
-                연속된 해설·정답 페이지 자동 병합
+                <input type="checkbox" id="optPdfDetectBlue" checked />
+                파란색 정답 선지 자동 감지 (복수 정답·사진 선지 포함)
+              </label>
+              <label class="checkbox-label">
+                <input type="checkbox" id="optPdfSplitByAuthor" />
+                출제자별로 덱 자동 나누기 (출제자 표시가 있는 시험지)
               </label>
               <label class="checkbox-label">
                 <input type="checkbox" id="optPhotoOnly" />
@@ -1617,15 +1622,15 @@
           </div>
 
           <div class="dropzone" id="pdfDropzone">
-            <div class="dropzone-icon">📄</div>
-            <div class="dropzone-title">PDF 파일을 여기로 드래그하거나 클릭해서 선택하세요</div>
-            <div class="dropzone-desc">여러 장의 임상 사진과 객관식 문제가 섞인 기출 PDF도 한 번에 처리합니다.</div>
+            <div class="dropzone-icon">📑</div>
+            <div class="dropzone-title">연속 시험지 PDF 파일을 여기로 드래그하거나 클릭해서 선택하세요</div>
+            <div class="dropzone-desc">40-50페이지, 90문항 이상 기출 PDF도 페이지 넘어가는 문항·사진 선지·파란 정답을 한 번에 이어붙여 파싱합니다.</div>
             <input type="file" id="pdfFileInput" accept="application/pdf,.pdf,image/*" multiple style="display: none;" />
           </div>
 
           <div class="progress-wrap" id="pdfProgressWrap">
             <div class="row-between mb-1">
-              <span id="pdfProgressText" style="font-size: 0.86rem; font-weight: 600;">PDF 분석 준비 중...</span>
+              <span id="pdfProgressText" style="font-size: 0.86rem; font-weight: 600;">연속 시험지 PDF 분석 준비 중...</span>
               <span id="pdfProgressPct" style="font-size: 0.84rem; color: var(--text-muted);">0%</span>
             </div>
             <div class="progress-bar-bg">
@@ -1638,13 +1643,18 @@
           <div class="card-box">
             <div class="row-between">
               <div>
-                <h3 style="font-size: 1.05rem;">파싱 결과 미리보기 (<span id="previewCount">0</span>개 카드)</h3>
-                <p style="font-size: 0.84rem; color: var(--text-muted); margin-top: 2px;">
-                  선지 칩을 클릭하면 1클릭으로 병명/정답이 채워집니다. 사진이 누락된 경우 "슬라이드 자르기"로 바로 추출하세요.
+                <div class="row" style="gap: 8px;">
+                  <h3 style="font-size: 1.05rem;">파싱 결과 미리보기 (<span id="previewCount">0</span>개 문항)</h3>
+                  <span class="pill pill-green" id="pdfStatBlue" style="display: none;">🔵 정답 0개 감지</span>
+                  <span class="pill pill-blue" id="pdfStatPhoto" style="display: none;">🖼️ 사진 문항 0개</span>
+                </div>
+                <p style="font-size: 0.84rem; color: var(--text-muted); margin-top: 3px;">
+                  바로 덱에 저장하거나 <strong>JSON 파일로 추출</strong>할 수 있습니다. 선지 칩·사진 선지 번호를 눌러 정답을 수정할 수 있습니다.
                 </p>
               </div>
               <div class="row">
                 <button class="btn btn-ghost btn-sm" id="btnCancelPreview">초기화</button>
+                <button class="btn btn-primary" id="btnExportParsedJson">💾 JSON 파일로 추출</button>
                 <button class="btn btn-success" id="btnSaveParsed">선택한 카드 덱에 저장</button>
               </div>
             </div>
@@ -3068,48 +3078,660 @@
       return outCanvas.toDataURL('image/jpeg', 0.85);
     }
 
-    async function extractPageImages(page) {
+    /* ---- Continuous Exam PDF Parser (Cross-Page Stitch + Blue Answer + Photo Choices) ---- */
+    function mulPdfMatrix(m1, m2) {
+      return [
+        m1[0] * m2[0] + m1[2] * m2[1],
+        m1[1] * m2[0] + m1[3] * m2[1],
+        m1[0] * m2[2] + m1[2] * m2[3],
+        m1[1] * m2[2] + m1[3] * m2[3],
+        m1[0] * m2[4] + m1[2] * m2[5] + m1[4],
+        m1[1] * m2[4] + m1[3] * m2[5] + m1[5]
+      ];
+    }
+
+    function applyPdfMatrix(m, x, y) {
+      return [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+    }
+
+    function isCanvasRegionBlue(imgData, W, H, vx0, vy0, vx1, vy1) {
+      const x0 = Math.max(0, Math.floor(vx0) - 2);
+      const y0 = Math.max(0, Math.floor(vy0) - 2);
+      const x1 = Math.min(W, Math.ceil(vx1) + 2);
+      const y1 = Math.min(H, Math.ceil(vy1) + 2);
+      if (x1 <= x0 || y1 <= y0) return false;
+      const data = imgData.data;
+      let ink = 0;
+      let blue = 0;
+      for (let y = y0; y < y1; y++) {
+        const rowOff = y * W;
+        for (let x = x0; x < x1; x++) {
+          const i = (rowOff + x) * 4;
+          const r = data[i], g = data[i + 1], b = data[i + 2];
+          if (r < 228 || g < 228 || b < 228) {
+            ink++;
+            if (b - r >= 24 && b - g >= -12 && b >= 68) {
+              blue++;
+            }
+          }
+        }
+      }
+      return ink >= 6 && blue >= 5 && (blue / ink) >= 0.24;
+    }
+
+    function cropCanvasRegionDataUrl(srcCanvas, vx0, vy0, vx1, vy1, maxDim = 920, quality = 0.85) {
+      const x0 = Math.max(0, Math.floor(vx0));
+      const y0 = Math.max(0, Math.floor(vy0));
+      const x1 = Math.min(srcCanvas.width, Math.ceil(vx1));
+      const y1 = Math.min(srcCanvas.height, Math.ceil(vy1));
+      const sw = x1 - x0;
+      const sh = y1 - y0;
+      if (sw < 30 || sh < 30) return null;
+      let dw = sw, dh = sh;
+      if (dw > maxDim || dh > maxDim) {
+        if (dw >= dh) { dh = Math.round((dh * maxDim) / dw); dw = maxDim; }
+        else { dw = Math.round((dw * maxDim) / dh); dh = maxDim; }
+      }
+      const out = document.createElement('canvas');
+      out.width = dw;
+      out.height = dh;
+      const ctx = out.getContext('2d');
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, dw, dh);
+      ctx.drawImage(srcCanvas, x0, y0, sw, sh, 0, 0, dw, dh);
+      return out.toDataURL('image/jpeg', quality);
+    }
+
+    function computeRectIoU(a, b) {
+      const ix0 = Math.max(a.x0, b.x0);
+      const iy0 = Math.max(a.top, b.top);
+      const ix1 = Math.min(a.x1, b.x1);
+      const iy1 = Math.min(a.bottom, b.bottom);
+      const iw = Math.max(0, ix1 - ix0);
+      const ih = Math.max(0, iy1 - iy0);
+      const inter = iw * ih;
+      if (inter <= 0) return 0;
+      const areaA = Math.max(1, (a.x1 - a.x0) * (a.bottom - a.top));
+      const areaB = Math.max(1, (b.x1 - b.x0) * (b.bottom - b.top));
+      return inter / (areaA + areaB - inter);
+    }
+
+    async function extractPositionedPageImages(page, viewport, scale, renderedCanvas) {
       const opList = await page.getOperatorList();
       const OPS = pdfjsLib.OPS;
-      const seen = new Set();
-      const images = [];
+      let ctm = [1, 0, 0, 1, 0, 0];
+      const stack = [];
+      const found = [];
 
       for (let i = 0; i < opList.fnArray.length; i++) {
         const fn = opList.fnArray[i];
         const args = opList.argsArray[i];
 
-        if (
+        if (fn === OPS.save) {
+          stack.push(ctm.slice());
+        } else if (fn === OPS.restore) {
+          if (stack.length) ctm = stack.pop();
+        } else if (fn === OPS.transform) {
+          if (Array.isArray(args) && args.length === 6) {
+            ctm = mulPdfMatrix(ctm, args);
+          }
+        } else if (fn === OPS.paintFormXObjectBegin) {
+          stack.push(ctm.slice());
+          if (Array.isArray(args?.[0]) && args[0].length === 6) {
+            ctm = mulPdfMatrix(ctm, args[0]);
+          }
+        } else if (fn === OPS.paintFormXObjectEnd) {
+          if (stack.length) ctm = stack.pop();
+        } else if (
           fn === OPS.paintImageXObject ||
           fn === OPS.paintJpegXObject ||
-          fn === OPS.paintImageXObjectRepeat
+          fn === OPS.paintImageXObjectRepeat ||
+          fn === OPS.paintInlineImageXObject
         ) {
-          const name = args[0];
-          if (seen.has(name)) continue;
-          seen.add(name);
-          let imgObj = null;
-          try {
-            if (page.objs && page.objs.has(name)) imgObj = page.objs.get(name);
-            else if (page.commonObjs && page.commonObjs.has(name)) imgObj = page.commonObjs.get(name);
-          } catch (_) {}
+          const corners = [
+            applyPdfMatrix(ctm, 0, 0),
+            applyPdfMatrix(ctm, 1, 0),
+            applyPdfMatrix(ctm, 0, 1),
+            applyPdfMatrix(ctm, 1, 1)
+          ].map(([px, py]) => viewport.convertToViewportPoint(px, py));
 
-          const url = imageObjToDataUrl(imgObj);
-          if (url) images.push(url);
-        } else if (fn === OPS.paintInlineImageXObject) {
-          const url = imageObjToDataUrl(args[0]);
-          if (url) images.push(url);
+          const xs = corners.map(c => c[0]);
+          const ys = corners.map(c => c[1]);
+          const vx0 = Math.min(...xs);
+          const vx1 = Math.max(...xs);
+          const vy0 = Math.min(...ys);
+          const vy1 = Math.max(...ys);
+
+          const x0 = vx0 / scale;
+          const x1 = vx1 / scale;
+          const top = vy0 / scale;
+          const bottom = vy1 / scale;
+          const wPt = x1 - x0;
+          const hPt = bottom - top;
+          if (wPt < 36 || hPt < 36) continue;
+          const aspect = wPt / Math.max(1, hPt);
+          if (aspect > 7.5 || aspect < 0.13) continue;
+
+          const candRect = { x0, x1, top, bottom };
+          if (found.some(ex => computeRectIoU(ex, candRect) > 0.88)) continue;
+
+          let dataUrl = null;
+          if (fn === OPS.paintInlineImageXObject) {
+            dataUrl = imageObjToDataUrl(args[0]);
+          } else {
+            const name = args[0];
+            let imgObj = null;
+            try {
+              if (page.objs && page.objs.has(name)) imgObj = page.objs.get(name);
+              else if (page.commonObjs && page.commonObjs.has(name)) imgObj = page.commonObjs.get(name);
+            } catch (_) {}
+            dataUrl = imageObjToDataUrl(imgObj);
+          }
+          if (!dataUrl && renderedCanvas) {
+            dataUrl = cropCanvasRegionDataUrl(renderedCanvas, vx0, vy0, vx1, vy1);
+          }
+          if (!dataUrl) continue;
+
+          found.push({
+            kind: 'IMG',
+            x0,
+            x1,
+            top,
+            bottom,
+            midY: (top + bottom) / 2,
+            w: wPt,
+            h: hPt,
+            dataUrl
+          });
         }
       }
-      return images;
+      return found;
     }
 
-    async function renderPageSnapshot(page) {
-      const viewport = page.getViewport({ scale: 1.45 });
-      const canvas = document.createElement('canvas');
-      canvas.width = viewport.width;
-      canvas.height = viewport.height;
-      const ctx = canvas.getContext('2d');
-      await page.render({ canvasContext: ctx, viewport }).promise;
-      return canvas.toDataURL('image/jpeg', 0.8);
+    async function extractPositionedPageText(page, viewport, scale, imgData, cW, cH, detectBlue) {
+      const tc = await page.getTextContent();
+      const rawItems = (tc.items || []).filter(it => typeof it.str === 'string' && it.str.length > 0);
+      if (!rawItems.length) return [];
+
+      const pageW = viewport.width / scale;
+      const items = [];
+      for (let idx = 0; idx < rawItems.length; idx++) {
+        const it = rawItems[idx];
+        const tr = it.transform || [1, 0, 0, 1, 0, 0];
+        const fontSize = Math.max(Math.hypot(tr[0], tr[1]), Math.hypot(tr[2], tr[3]), it.height || 0) || 10;
+        const [vx, vBaseY] = viewport.convertToViewportPoint(tr[4], tr[5]);
+        const vw = Math.max(0, (it.width || 0) * scale);
+        const vh = fontSize * scale;
+
+        const x0 = vx / scale;
+        const x1 = x0 + (it.width || (it.str.length * fontSize * 0.5));
+        const top = (vBaseY - vh * 0.88) / scale;
+        const bottom = (vBaseY + vh * 0.16) / scale;
+
+        items.push({
+          str: it.str.replace(/[ 	]+/g, ' '),
+          x0,
+          x1,
+          top,
+          bottom,
+          midY: (top + bottom) / 2,
+          fontSize,
+          vx0: vx,
+          vx1: vx + Math.max(vw, vh * 0.45),
+          vy0: vBaseY - vh * 0.92,
+          vy1: vBaseY + vh * 0.24,
+          order: idx
+        });
+      }
+
+      // Group items into horizontal rows by top Y
+      const rows = [];
+      for (const it of items) {
+        let row = rows.find(r => Math.abs(r.top - it.top) <= Math.max(3.0, Math.min(r.h, it.fontSize) * 0.42));
+        if (!row) {
+          row = { top: it.top, bottom: it.bottom, h: it.fontSize, items: [it] };
+          rows.push(row);
+        } else {
+          row.items.push(it);
+          row.top = Math.min(row.top, it.top);
+          row.bottom = Math.max(row.bottom, it.bottom);
+          row.h = Math.max(row.h, it.fontSize);
+        }
+      }
+      rows.sort((a, b) => a.top - b.top);
+
+      const segments = [];
+      for (const r of rows) {
+        r.items.sort((a, b) => (Math.abs(a.x0 - b.x0) < 0.3 ? a.order - b.order : a.x0 - b.x0));
+
+        // Split row into segments on large horizontal gaps (> 11.5pt)
+        const groups = [];
+        let cur = [r.items[0]];
+        for (let k = 1; k < r.items.length; k++) {
+          const it = r.items[k];
+          const prev = cur[cur.length - 1];
+          if (/^ +$/.test(it.str)) {
+            cur.push(it);
+            continue;
+          }
+          if (it.x0 - prev.x1 > 11.5) {
+            groups.push(cur);
+            cur = [it];
+          } else {
+            cur.push(it);
+          }
+        }
+        groups.push(cur);
+
+        const rowSegs = [];
+        for (const grp of groups) {
+          let txt = '';
+          let prevEnd = null;
+          let prevFs = null;
+          let x0 = Infinity, x1 = -Infinity, top = Infinity, bottom = -Infinity;
+          let vx0 = Infinity, vx1 = -Infinity, vy0 = Infinity, vy1 = -Infinity;
+          let maxFs = 0;
+
+          for (const it of grp) {
+            if (/^ +$/.test(it.str)) {
+              if (txt.length > 0 && !txt.endsWith(' ')) txt += ' ';
+              if (it.x1 > 0) prevEnd = prevEnd === null ? it.x1 : Math.max(prevEnd, it.x1);
+              continue;
+            }
+            const refFs = prevFs ? Math.min(prevFs, it.fontSize) : it.fontSize;
+            const gapTol = Math.max(0.9, refFs * 0.17);
+            if (prevEnd !== null && it.x0 - prevEnd > gapTol && !txt.endsWith(' ') && !it.str.startsWith(' ')) {
+              txt += ' ';
+            }
+            txt += it.str;
+            prevEnd = prevEnd === null ? it.x1 : Math.max(prevEnd, it.x1);
+            prevFs = it.fontSize;
+            maxFs = Math.max(maxFs, it.fontSize);
+            if (it.x0 < x0) x0 = it.x0;
+            if (it.x1 > x1) x1 = it.x1;
+            if (it.top < top) top = it.top;
+            if (it.bottom > bottom) bottom = it.bottom;
+            if (it.vx0 < vx0) vx0 = it.vx0;
+            if (it.vx1 > vx1) vx1 = it.vx1;
+            if (it.vy0 < vy0) vy0 = it.vy0;
+            if (it.vy1 > vy1) vy1 = it.vy1;
+          }
+
+          txt = txt.replace(/ {2,}/g, ' ').trim();
+          if (!txt || !Number.isFinite(x0)) continue;
+
+          const isBlue = detectBlue && imgData
+            ? isCanvasRegionBlue(imgData, cW, cH, vx0, vy0, vx1, vy1)
+            : false;
+
+          rowSegs.push({
+            kind: 'TEXT',
+            text: txt,
+            x0,
+            x1,
+            top,
+            bottom,
+            midY: (top + bottom) / 2,
+            fontSize: maxFs || r.h,
+            isBlue
+          });
+        }
+
+        // Merge left-margin marker (e.g. "1." or "1)") with body text on the exact same baseline
+        const mergedRow = [];
+        for (let i = 0; i < rowSegs.length; i++) {
+          const curSeg = rowSegs[i];
+          const nxtSeg = rowSegs[i + 1];
+          if (
+            nxtSeg &&
+            curSeg.x0 < pageW * 0.16 &&
+            /^(?:\d{1,3}\.|[1-5]\)|[①②③④⑤])$/.test(curSeg.text) &&
+            nxtSeg.x0 < pageW * 0.25 &&
+            (nxtSeg.x0 - curSeg.x1) < 48 &&
+            Math.abs(curSeg.midY - nxtSeg.midY) <= 3.5 &&
+            !/^출제자\s*:/.test(nxtSeg.text)
+          ) {
+            mergedRow.push({
+              kind: 'TEXT',
+              text: `${curSeg.text} ${nxtSeg.text}`,
+              x0: curSeg.x0,
+              x1: nxtSeg.x1,
+              top: Math.min(curSeg.top, nxtSeg.top),
+              bottom: Math.max(curSeg.bottom, nxtSeg.bottom),
+              midY: (curSeg.midY + nxtSeg.midY) / 2,
+              fontSize: Math.max(curSeg.fontSize, nxtSeg.fontSize),
+              isBlue: curSeg.isBlue || nxtSeg.isBlue
+            });
+            i++;
+          } else {
+            mergedRow.push(curSeg);
+          }
+        }
+        segments.push(...mergedRow);
+      }
+
+      return segments;
+    }
+
+    function joinPdfWrappedLines(lineObjs, maxRightX) {
+      if (!lineObjs || !lineObjs.length) return '';
+      const refMax = Math.max(320, maxRightX || 510);
+      let out = lineObjs[0].text;
+
+      for (let i = 1; i < lineObjs.length; i++) {
+        const prev = lineObjs[i - 1];
+        const cur = lineObjs[i];
+        const prevTxt = prev.text || '';
+        const curTxt = cur.text || '';
+        if (!curTxt) continue;
+
+        const isListStart = /^(?:[a-e]\)|[①②③④⑤]|[-•※*])/.test(curTxt);
+        const endsSentence = /[.?!:]$/.test(prevTxt);
+        const shortPrev = (prev.x1 || 0) < refMax * 0.85;
+        const paraBreak = isListStart || (endsSentence && (prev.x1 || 0) < refMax * 0.93) || shortPrev;
+
+        if (paraBreak) {
+          out += '
+' + curTxt;
+          continue;
+        }
+
+        // Wrapped mid-word at right margin (Korean syllable split across lines)
+        const atRightEdge = (prev.x1 || 0) >= refMax - 9;
+        const lastChar = prevTxt.slice(-1);
+        const firstChar = curTxt.slice(0, 1);
+        const bothKor = /[가-힣]/.test(lastChar) && /[가-힣]/.test(firstChar);
+        const prevEndsSingleSyl = /(?:^|\s)[가-힣]$/.test(prevTxt);
+        const curStartsParticleOrTail =
+          /^(?:[이은는을를의에로와과도며고라하한할된되](?:\s|[.,?!)]|$)|[가-힣]{1,2}(?:\s|[.,?!)]|$))/.test(curTxt);
+
+        if (atRightEdge && bothKor && (prevEndsSingleSyl || curStartsParticleOrTail)) {
+          out += curTxt;
+        } else if (/[(-]$/.test(prevTxt) || /^[.,?!):;%]/.test(curTxt)) {
+          out += curTxt;
+        } else {
+          out += ' ' + curTxt;
+        }
+      }
+      return out.replace(/
+{3,}/g, '
+
+').trim();
+    }
+
+    function parseContinuousExamStream(allItems, pageW, opts = {}) {
+      const detectBlue = opts.detectBlue !== false;
+      const splitByAuthor = Boolean(opts.splitByAuthor);
+      const customDeck = String(opts.customDeck || '').trim();
+      const defaultDeck = customDeck || opts.fallbackDeck || '시험지 PDF 덱';
+
+      // Estimate right text margin across body lines for natural Korean line-joining
+      const rightEdges = allItems
+        .filter(it => it.kind === 'TEXT' && !/^출제자\s*:/.test(it.text))
+        .map(it => it.x1)
+        .sort((a, b) => a - b);
+      const maxRightX = rightEdges.length
+        ? rightEdges[Math.min(rightEdges.length - 1, Math.floor(rightEdges.length * 0.95))]
+        : pageW * 0.86;
+
+      let detectedExamTitle = '';
+      const rawQuestions = [];
+      let curQ = null;
+      let pendingAuthor = '';
+
+      const leftLimit = pageW * 0.16;
+
+      for (const it of allItems) {
+        if (it.kind === 'TEXT') {
+          const txt = it.text.trim();
+          if (!txt) continue;
+
+          // Page 1 header (e.g., "251031 본2 피부감각계병학 시험일 : 2025-10-31  출제자 : 하남경")
+          if (it.page === 1 && it.top < 80 && !curQ) {
+            const mAuth = txt.match(/출제자\s*[:：]\s*([가-힣A-Za-z0-9]+)/);
+            if (mAuth) pendingAuthor = mAuth[1].trim();
+            const titlePart = txt
+              .replace(/시험일\s*[:：].*$/, '')
+              .replace(/출제자\s*[:：].*$/, '')
+              .trim();
+            if (titlePart.length >= 4 && !detectedExamTitle) detectedExamTitle = titlePart;
+            if (/시험일|출제자/.test(txt) || !/^\d{1,3}\./.test(txt)) {
+              continue;
+            }
+          }
+
+          // Standalone author line between questions
+          const mAuthOnly = txt.match(/^출제자\s*[:：]\s*(.+)$/);
+          if (mAuthOnly) {
+            pendingAuthor = mAuthOnly[1].trim();
+            continue;
+          }
+
+          // Page footer/header page numbers (e.g., "- 12 -" or "12 / 49")
+          if ((it.top > 790 || it.top < 36) && /^(?:-\s*\d+\s*-|\d+\s*\/\s*\d+|\d+)$/.test(txt)) {
+            continue;
+          }
+
+          // Question start at left margin (relative to column start)
+          const relX0 = it.colLeft ? (it.x0 - it.colLeft) : it.x0;
+          if (relX0 < leftLimit) {
+            const mQ = txt.match(/^(?:문제\s*|문\s*)?(\d{1,3})\.\s*(.*)$/);
+            if (mQ) {
+              const qnum = parseInt(mQ[1], 10);
+              const isValidStart =
+                (curQ === null && qnum >= 1 && qnum <= 5) ||
+                (curQ !== null && qnum > curQ.qnum && qnum - curQ.qnum <= 5);
+
+              if (isValidStart) {
+                if (curQ) rawQuestions.push(curQ);
+                curQ = {
+                  qnum,
+                  author: pendingAuthor,
+                  startPage: it.page,
+                  pageImage: it.pageSnapshot || null,
+                  items: []
+                };
+                pendingAuthor = '';
+                const rest = mQ[2].trim();
+                if (rest) {
+                  curQ.items.push({
+                    ...it,
+                    text: rest,
+                    x0: Math.max(it.x0, (it.colLeft || 0) + 80)
+                  });
+                }
+                continue;
+              }
+            }
+          }
+        }
+
+        if (curQ) {
+          curQ.items.push(it);
+        }
+      }
+      if (curQ) rawQuestions.push(curQ);
+
+      const effectiveBaseDeck = customDeck || detectedExamTitle || defaultDeck;
+      const cards = [];
+
+      for (const q of rawQuestions) {
+        // 1. Separate explanation block (e.g. "ⓘ 해설" / "해설" / "참고문헌")
+        const explLines = [];
+        const qItems = [];
+        let inExpl = false;
+        for (const it of q.items) {
+          if (it.kind === 'TEXT' && /^(?:[ⓘ①②③④⑤]?\s*해설|참고문헌)/.test(it.text)) {
+            inExpl = true;
+            const cleaned = it.text.replace(/^[ⓘ①②③④⑤]?\s*해설\s*[:：]?\s*/, '').trim();
+            if (cleaned) explLines.push(cleaned);
+            continue;
+          }
+          if (inExpl) {
+            if (it.kind === 'TEXT') explLines.push(it.text);
+            continue;
+          }
+          qItems.push(it);
+        }
+
+        // 2. Identify choice markers at left margin: 1)-5) or ①-⑤
+        const choiceMarkers = [];
+        const otherItems = [];
+        for (const it of qItems) {
+          const relX0 = it.colLeft ? (it.x0 - it.colLeft) : it.x0;
+          if (it.kind === 'TEXT' && relX0 < leftLimit) {
+            const mNum = it.text.match(/^([1-5])\)\s*(.*)$/);
+            const mCirc = it.text.match(/^([①②③④⑤])\s*(.*)$/);
+            if (mNum || mCirc) {
+              const cIdx = mNum ? (parseInt(mNum[1], 10) - 1) : CIRCLED_NUMS.indexOf(mCirc[1]);
+              const inlineText = (mNum ? mNum[2] : mCirc[2]).trim();
+              // Ensure we don't duplicate an already-seen marker index unless sequential
+              if (!choiceMarkers.some(m => m.cIdx === cIdx)) {
+                choiceMarkers.push({
+                  cIdx,
+                  page: it.page,
+                  top: it.top,
+                  bottom: it.bottom,
+                  midY: it.midY,
+                  vY: it.vY,
+                  x1: it.x1,
+                  isBlue: Boolean(detectBlue && it.isBlue),
+                  inlineText
+                });
+                continue;
+              }
+            }
+          }
+          otherItems.push(it);
+        }
+
+        choiceMarkers.sort((a, b) => a.vY - b.vY);
+        const nChoices = choiceMarkers.length;
+        const bodyTexts = otherItems.filter(it => it.kind === 'TEXT');
+        const imgs = otherItems.filter(it => it.kind === 'IMG');
+
+        let stemLines = [];
+        let stemImages = [];
+        let choices = [];
+        let choiceImages = [];
+        let blueChoiceIndices = [];
+
+        if (nChoices >= 2) {
+          const slotObjs = choiceMarkers.map(m => ({
+            lines: m.inlineText ? [{ text: m.inlineText, x1: m.x1 }] : [],
+            isBlue: m.isBlue,
+            img: null
+          }));
+
+          const standaloneCount = choiceMarkers.filter(m => !m.inlineText).length;
+          const firstM = choiceMarkers[0];
+          const textsNearOrAfterFirst = bodyTexts.filter(t => t.vY >= firstM.vY - 26);
+
+          // Case A: Photo-choice question (e.g., 1)-5) each corresponds to a clinical photo!)
+          if (standaloneCount === nChoices && imgs.length >= nChoices && textsNearOrAfterFirst.length === 0) {
+            stemLines = bodyTexts;
+            // Extra images before choice zone (if any) stay as stemImages; last nChoices images map 1:1 to choices
+            const extraCount = imgs.length - nChoices;
+            if (extraCount > 0) {
+              stemImages = imgs.slice(0, extraCount).map(im => im.dataUrl);
+            }
+            const cImgs = imgs.slice(extraCount);
+            for (let ci = 0; ci < nChoices; ci++) {
+              slotObjs[ci].img = cImgs[ci]?.dataUrl || null;
+            }
+          } else {
+            // Case B: Text-choice question (supports single-line AND vertically-centered multi-line choices!)
+            let choiceStartVy = firstM.vY - 6.0;
+            if (!firstM.inlineText) {
+              const samePgAbove = bodyTexts
+                .filter(t => t.page === firstM.page && t.bottom <= firstM.bottom + 6)
+                .sort((a, b) => b.top - a.top);
+              let curTop = firstM.top;
+              for (const t of samePgAbove) {
+                if (curTop - t.bottom <= 8.5 && (firstM.top - t.top) <= 38) {
+                  choiceStartVy = Math.min(choiceStartVy, t.vY - 1.0);
+                  curTop = t.top;
+                } else {
+                  break;
+                }
+              }
+            }
+
+            for (const t of bodyTexts) {
+              if (t.vY < choiceStartVy) {
+                stemLines.push(t);
+              } else {
+                // Assign to nearest choice marker by vY
+                let bestCi = 0;
+                let bestDist = Infinity;
+                for (let ci = 0; ci < nChoices; ci++) {
+                  const d = Math.abs(t.vY - choiceMarkers[ci].vY);
+                  if (d < bestDist) {
+                    bestDist = d;
+                    bestCi = ci;
+                  }
+                }
+                slotObjs[bestCi].lines.push(t);
+                if (detectBlue && t.isBlue) slotObjs[bestCi].isBlue = true;
+              }
+            }
+            stemImages = imgs.map(im => im.dataUrl);
+          }
+
+          choices = slotObjs.map(s => joinPdfWrappedLines(s.lines, maxRightX).replace(/
++/g, ' ').trim());
+          choiceImages = slotObjs.some(s => s.img) ? slotObjs.map(s => s.img) : [];
+          if (detectBlue) {
+            slotObjs.forEach((s, ci) => {
+              if (s.isBlue) blueChoiceIndices.push(ci);
+            });
+            // Guard against all choices accidentally flagged blue
+            if (blueChoiceIndices.length >= nChoices) blueChoiceIndices = [];
+          }
+        } else {
+          // Fallback if question uses inline circled choices ①②③④⑤ on a single line
+          const rawCombined = joinPdfWrappedLines(bodyTexts, maxRightX);
+          const fallbackParsed = parseQuestionText(rawCombined);
+          stemLines = [{ text: fallbackParsed.stem, x1: 0 }];
+          choices = fallbackParsed.choices;
+          stemImages = imgs.map(im => im.dataUrl);
+        }
+
+        const stemText = Array.isArray(stemLines) && stemLines.length && typeof stemLines[0] === 'object'
+          ? joinPdfWrappedLines(stemLines, maxRightX)
+          : String(stemLines || '').trim();
+
+        const answerChoiceIndices = normalizeChoiceIndices(blueChoiceIndices, Math.max(choices.length, choiceImages.length));
+        const answerText = answerChoiceIndices.length
+          ? formatAnswerFromIndices(choices, answerChoiceIndices, choiceImages)
+          : '';
+
+        const cardDeck = splitByAuthor && q.author
+          ? (customDeck ? `${customDeck} - ${q.author}` : q.author)
+          : effectiveBaseDeck;
+
+        const norm = normalizeChoiceData(choices, choiceImages);
+        cards.push({
+          _include: true,
+          _qnum: q.qnum,
+          _author: q.author || '',
+          _blueDetected: answerChoiceIndices.length > 0,
+          deck: cardDeck,
+          stem: stemText,
+          choices: norm.choices,
+          choiceImages: norm.choiceImages,
+          answer: answerText,
+          answerChoiceIndex: answerChoiceIndices.length ? answerChoiceIndices[0] : -1,
+          answerChoiceIndices,
+          explanation: explLines.join('
+').trim(),
+          images: stemImages,
+          pageImage: q.pageImage,
+          sourcePage: q.startPage
+        });
+      }
+
+      return { cards, detectedExamTitle };
     }
 
     async function handlePdfFiles(files) {
@@ -3127,8 +3749,9 @@
         return;
       }
 
-      const mergeExplain = document.getElementById('optMergeExplain').checked;
-      const photoOnly = document.getElementById('optPhotoOnly').checked;
+      const detectBlue = document.getElementById('optPdfDetectBlue')?.checked !== false;
+      const splitByAuthor = Boolean(document.getElementById('optPdfSplitByAuthor')?.checked);
+      const photoOnly = Boolean(document.getElementById('optPhotoOnly')?.checked);
       const customDeck = document.getElementById('pdfDeckName').value.trim();
 
       const pWrap = document.getElementById('pdfProgressWrap');
@@ -3142,116 +3765,186 @@
       try {
         for (let fIdx = 0; fIdx < pdfFiles.length; fIdx++) {
           const file = pdfFiles[fIdx];
-          const deckName = customDeck || file.name.replace(/\.pdf$/i, '');
-          pText.textContent = `[${file.name}] 여는 중...`;
-          pBar.style.width = '5%';
-          pPct.textContent = '5%';
+          const fallbackDeck = file.name.replace(/\.pdf$/i, '');
+          pText.textContent = `[${file.name}] PDF 여는 중...`;
+          pBar.style.width = '4%';
+          pPct.textContent = '4%';
 
           const buf = await file.arrayBuffer();
           const pdf = await loadPdfDocument(buf);
           const totalPages = pdf.numPages;
 
-          let rawPages = [];
+          const streamItems = [];
+          let totalTextChars = 0;
+          let firstPageW = 595;
+          const renderScale = 1.65;
+
           for (let p = 1; p <= totalPages; p++) {
-            const pct = Math.round((p / totalPages) * 100);
-            pText.textContent = `[${file.name}] ${p} / ${totalPages} 페이지 사진·텍스트 추출 중...`;
+            const pct = Math.max(5, Math.min(92, Math.round((p / totalPages) * 90)));
+            pText.textContent = `[${file.name}] ${p} / ${totalPages} 페이지 텍스트·사진·파란 정답 분석 중...`;
             pBar.style.width = `${pct}%`;
             pPct.textContent = `${pct}%`;
 
             const page = await pdf.getPage(p);
-            const pageImage = await renderPageSnapshot(page);
-            const text = await extractStructuredText(page);
-            const images = await extractPageImages(page);
+            const viewport = page.getViewport({ scale: renderScale });
+            const pageW = viewport.width / renderScale;
+            if (p === 1) firstPageW = pageW;
 
-            // Skip completely empty pages (no text and no extracted images)
-            if (!text.trim() && images.length === 0) continue;
+            const canvas = document.createElement('canvas');
+            canvas.width = Math.round(viewport.width);
+            canvas.height = Math.round(viewport.height);
+            const ctx = canvas.getContext('2d', { willReadFrequently: true });
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            await page.render({ canvasContext: ctx, viewport }).promise;
 
-            const parsed = parseQuestionText(text);
-            rawPages.push({
-              pageNum: p,
-              rawText: text,
-              pageImage,
-              images,
-              ...parsed
+            const imgData = detectBlue
+              ? ctx.getImageData(0, 0, canvas.width, canvas.height)
+              : null;
+
+            const pageSnapshot = canvas.toDataURL('image/jpeg', 0.72);
+
+            const textSegs = await extractPositionedPageText(
+              page, viewport, renderScale, imgData, canvas.width, canvas.height, detectBlue
+            );
+            const imgSegs = await extractPositionedPageImages(page, viewport, renderScale, canvas);
+
+            for (const t of textSegs) totalTextChars += t.text.length;
+
+            // Detect 2-column exam layout on this page (auto-falls back to 1-column if lines span center)
+            const bodySegs = textSegs.filter(t => !/^출제자\s*:/.test(t.text));
+            const leftOnly = bodySegs.filter(t => t.x1 < pageW * 0.51);
+            const rightOnly = bodySegs.filter(t => t.x0 > pageW * 0.47);
+            const isTwoCol =
+              bodySegs.length >= 6 &&
+              leftOnly.length >= 2 &&
+              rightOnly.length >= 2 &&
+              ((leftOnly.length + rightOnly.length) / bodySegs.length) >= 0.80;
+
+            const pageItems = [...textSegs, ...imgSegs].map(it => {
+              const midX = (it.x0 + it.x1) / 2;
+              const col = isTwoCol ? (midX < pageW * 0.50 ? 0 : 1) : 0;
+              const colLeft = col === 1 ? pageW * 0.48 : 0;
+              return {
+                ...it,
+                page: p,
+                col,
+                colLeft,
+                pageSnapshot,
+                vY: (p - 1) * 20000 + col * 10000 + it.midY
+              };
             });
+
+            pageItems.sort((a, b) => (a.col !== b.col ? a.col - b.col : (Math.abs(a.top - b.top) > 2 ? a.top - b.top : a.x0 - b.x0)));
+            streamItems.push(...pageItems);
+
+            // Release canvas memory promptly on mobile/tablet browsers
+            canvas.width = 1;
+            canvas.height = 1;
           }
 
-          // Group pages into cards (merge consecutive answer/explanation slides)
-          const fileCards = [];
-          for (const pg of rawPages) {
-            const prev = fileCards.length ? fileCards[fileCards.length - 1] : null;
-            let merged = false;
+          if (totalTextChars < 40) {
+            showToast(`[${file.name}] 텍스트가 없는 스캔본 PDF입니다. 이미지로 변환 후 '사진 문제 업로드' 탭의 Gemini OCR을 이용해 주세요.`, 'error', { duration: 5500 });
+            continue;
+          }
 
-            if (mergeExplain && prev) {
-              const sameStem = textSimilarityPrefix(prev.stem, pg.stem) >= 0.58;
-              const isShortAnswerAfterOpenQ =
-                prev.choices.length === 0 &&
-                pg.choices.length === 0 &&
-                prev.stem.length > 30 &&
-                pg.rawText.length > 0 &&
-                pg.rawText.length < 160 &&
-                !pg.rawText.includes('?');
+          pText.textContent = `[${file.name}] 페이지 경계 문항 이어붙이기 & 선지 분류 중...`;
+          pBar.style.width = '96%';
+          pPct.textContent = '96%';
 
-              if (sameStem || (pg.isExplanation && prev.choices.length > 0 && pg.choices.length === 0) || isShortAnswerAfterOpenQ) {
-                // Merge into prev card as explanation / answer
-                prev.explanation = prev.explanation
-                  ? prev.explanation + '\n\n' + pg.rawText
-                  : pg.rawText;
+          const { cards } = parseContinuousExamStream(streamItems, firstPageW, {
+            detectBlue,
+            splitByAuthor,
+            customDeck,
+            fallbackDeck
+          });
 
-                if (!prev.answer) {
-                  if (pg.detectedDisease) prev.answer = pg.detectedDisease;
-                  else if (isShortAnswerAfterOpenQ) prev.answer = pg.rawText.replace(/\s+/g, ' ').trim();
+          // Compress photo-choice images slightly so multi-photo decks stay snappy in IndexedDB & JSON
+          for (const c of cards) {
+            if (Array.isArray(c.choiceImages) && c.choiceImages.some(Boolean)) {
+              for (let ci = 0; ci < c.choiceImages.length; ci++) {
+                if (c.choiceImages[ci]) {
+                  c.choiceImages[ci] = await compressImageDataUrl(c.choiceImages[ci], 720, 0.84);
                 }
-
-                // Append newly appearing images (avoid exact duplicate length)
-                for (const img of pg.images) {
-                  if (!prev.images.some(existing => Math.abs(existing.length - img.length) < 60)) {
-                    prev.images.push(img);
-                  }
-                }
-                if (!prev.pageImage) prev.pageImage = pg.pageImage;
-                merged = true;
               }
             }
-
-            if (!merged) {
-              fileCards.push({
-                _include: true,
-                deck: deckName,
-                stem: pg.stem,
-                choices: pg.choices,
-                answer: pg.detectedDisease || '',
-                answerChoiceIndex: -1,
-                answerChoiceIndices: [],
-                explanation: '',
-                images: pg.images,
-                pageImage: pg.pageImage,
-                sourcePage: pg.pageNum
-              });
-            }
-          }
-
-          for (const c of fileCards) {
-            if (photoOnly && c.images.length === 0) continue;
+            if (photoOnly && (!c.images || !c.images.length) && !hasChoiceImages(c)) continue;
             newPreviewCards.push(c);
           }
         }
 
+        pBar.style.width = '100%';
+        pPct.textContent = '100%';
+
         parsedPreviewCards = newPreviewCards;
         renderPdfPreview();
-        showToast(`${parsedPreviewCards.length}개 문항이 자동 분류되었습니다.`, 'success');
+
+        if (parsedPreviewCards.length > 0) {
+          const blueCnt = parsedPreviewCards.filter(c => c._blueDetected).length;
+          const photoCnt = parsedPreviewCards.filter(c => (c.images && c.images.length) || hasChoiceImages(c)).length;
+          showToast(`✨ ${parsedPreviewCards.length}개 문항 자동 파싱 완료! (정답 ${blueCnt}개 · 사진 포함 ${photoCnt}개)`, 'success', { duration: 4500 });
+        } else {
+          showToast('문항 번호(1., 2. ...) 패턴을 찾지 못했습니다. 시험지 형식의 디지털 PDF인지 확인해 주세요.', 'error');
+        }
       } catch (err) {
         console.error(err);
         showToast('PDF 파싱 오류: ' + err.message, 'error');
       } finally {
-        setTimeout(() => { pWrap.style.display = 'none'; }, 600);
+        setTimeout(() => { pWrap.style.display = 'none'; }, 500);
       }
+    }
+
+    function buildFinalCardsFromPdfPreview() {
+      const deckOverride = document.getElementById('pdfDeckName').value.trim();
+      const splitByAuthor = Boolean(document.getElementById('optPdfSplitByAuthor')?.checked);
+
+      return parsedPreviewCards
+        .filter(c => c._include)
+        .map(c => {
+          let finalDeck = c.deck || '시험지 PDF 덱';
+          if (deckOverride) {
+            finalDeck = splitByAuthor && c._author ? `${deckOverride} - ${c._author}` : deckOverride;
+          }
+          // Omit heavy full-page snapshot on digital exam cards unless stem mentions a figure but 0 images were extracted
+          const hasAnyImg = (Array.isArray(c.images) && c.images.length > 0) || hasChoiceImages(c);
+          const mentionsPhoto = /(사진|그림|소견|모식도|안저|세극등|내시경|CT|MRI|X-ray|초음파|조직)/i.test(c.stem || '');
+          const keepSnapshot = !hasAnyImg && mentionsPhoto ? c.pageImage : null;
+
+          return createEmptyCard({
+            deck: finalDeck,
+            stem: c.stem,
+            choices: c.choices,
+            choiceImages: c.choiceImages,
+            answer: c.answer,
+            answerChoiceIndex: c.answerChoiceIndex,
+            answerChoiceIndices: c.answerChoiceIndices,
+            explanation: c.explanation,
+            images: c.images,
+            pageImage: keepSnapshot,
+            sourcePage: c.sourcePage
+          });
+        });
     }
 
     function renderPdfPreview() {
       const area = document.getElementById('pdfPreviewArea');
       const list = document.getElementById('pdfPreviewList');
-      document.getElementById('previewCount').textContent = parsedPreviewCards.filter(c => c._include).length;
+      const included = parsedPreviewCards.filter(c => c._include);
+      document.getElementById('previewCount').textContent = included.length;
+
+      const bluePill = document.getElementById('pdfStatBlue');
+      const photoPill = document.getElementById('pdfStatPhoto');
+      const blueCnt = included.filter(c => getCorrectChoiceIndices(c).length > 0).length;
+      const photoCnt = included.filter(c => (c.images && c.images.length > 0) || hasChoiceImages(c)).length;
+
+      if (bluePill) {
+        bluePill.style.display = included.length ? 'inline-flex' : 'none';
+        bluePill.textContent = `🔵 정답 ${blueCnt} / ${included.length}개`;
+      }
+      if (photoPill) {
+        photoPill.style.display = photoCnt > 0 ? 'inline-flex' : 'none';
+        photoPill.textContent = `🖼️ 사진 포함 ${photoCnt}개`;
+      }
 
       if (!parsedPreviewCards.length) {
         area.style.display = 'none';
@@ -3261,51 +3954,103 @@
 
       list.innerHTML = parsedPreviewCards
         .map((c, idx) => {
-          const thumb = c.images[0] || c.pageImage;
-          const imgLabel = c.images.length
-            ? `사진 ${c.images.length}장`
-            : '원본 슬라이드 (추출 사진 없음)';
-          const selSet = new Set(getCorrectChoiceIndices(c));
-          const chips = c.choices
-            .map((ch, ci) => {
-              const isSel = selSet.has(ci);
-              return `<button type="button" class="choice-chip ${isSel ? 'selected' : ''}" data-pidx="${idx}" data-cidx="${ci}">${isSel ? '✓ ' : ''}${ci + 1}. ${escapeHtml(ch)}</button>`;
-            })
-            .join('');
+          const hasCImgs = hasChoiceImages(c);
+          const firstCImg = hasCImgs ? c.choiceImages.find(Boolean) : null;
+          const thumb = (c.images && c.images[0]) || firstCImg || c.pageImage;
+          const cImgCount = hasCImgs ? c.choiceImages.filter(Boolean).length : 0;
+          const imgLabel = hasCImgs
+            ? `사진 선지 ${cImgCount}개`
+            : (c.images && c.images.length ? `임상 사진 ${c.images.length}장` : '텍스트 문항');
+
+          const ansIndices = getCorrectChoiceIndices(c);
+          const selSet = new Set(ansIndices);
+          const ansNumLabel = ansIndices.map(i => i + 1).join(', ');
+          const cCount = getChoiceCount(c);
+
+          let choicesPreviewHtml = '';
+          if (hasCImgs) {
+            choicesPreviewHtml = `
+              <div class="choice-img-editor-grid mb-1">
+                ${Array.from({ length: cCount }, (_, ci) => {
+                  const imgSrc = (c.choiceImages && c.choiceImages[ci]) || null;
+                  const isSel = selSet.has(ci);
+                  return `
+                    <div class="choice-img-slot ${isSel ? 'is-answer' : ''}">
+                      <div class="choice-img-slot-top">
+                        <button type="button" class="choice-slot-ans-btn ${isSel ? 'selected' : ''}" data-pidx="${idx}" data-cidx="${ci}">${isSel ? '✓ ' : ''}${ci + 1}번</button>
+                        ${imgSrc ? `<button type="button" class="choice-slot-mini-btn" style="flex:0;padding:1px 5px;" data-pdf-czoom="${idx}" data-cidx="${ci}" title="확대">🔍</button>` : ''}
+                      </div>
+                      <div class="choice-img-slot-box ${imgSrc ? 'has-img' : ''}" ${imgSrc ? `data-pdf-czoom="${idx}" data-cidx="${ci}"` : ''}>
+                        ${imgSrc ? `<img src="${imgSrc}" alt="${ci + 1}번 선지" />` : `<span>없음</span>`}
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `;
+          } else if (c.choices && c.choices.length) {
+            const chips = c.choices
+              .map((ch, ci) => {
+                const isSel = selSet.has(ci);
+                return `<button type="button" class="choice-chip ${isSel ? 'selected' : ''}" data-pidx="${idx}" data-cidx="${ci}">${isSel ? '✓ ' : ''}${ci + 1}. ${escapeHtml(ch)}</button>`;
+              })
+              .join('');
+            choicesPreviewHtml = `<div class="chip-wrap mb-1">${chips}</div>`;
+          }
 
           return `
             <div class="item-row" style="opacity: ${c._include ? 1 : 0.45};">
               <div>
-                <div class="item-thumb-box">
+                <div class="item-thumb-box" ${thumb ? `data-pdf-zoom="${idx}"` : ''} style="cursor: ${thumb ? 'zoom-in' : 'default'};">
                   ${thumb ? `<img src="${thumb}" alt="미리보기" />` : `<span style="font-size:0.8rem;color:var(--text-muted);">이미지 없음</span>`}
                   <span class="item-thumb-badge">${imgLabel}</span>
                 </div>
-                <div class="row mt-1" style="justify-content: center;">
-                  ${c.pageImage ? `<button type="button" class="btn btn-sm" data-crop-preview="${idx}" style="width:100%;">✂️ 슬라이드 자르기</button>` : ''}
+                <div class="row mt-1" style="gap: 6px;">
+                  ${c.pageImage ? `<button type="button" class="btn btn-sm" data-crop-preview="${idx}" style="flex:1;">✂️ 사진 자르기</button>` : ''}
+                  ${c.pageImage ? `<button type="button" class="btn btn-ghost btn-sm" data-pdf-orig="${idx}" title="원본 페이지 보기">🔍</button>` : ''}
                 </div>
               </div>
 
               <div>
                 <div class="row-between mb-1">
-                  <div class="row">
+                  <div class="row" style="gap: 6px;">
                     <label class="checkbox-label">
                       <input type="checkbox" data-toggle-preview="${idx}" ${c._include ? 'checked' : ''} />
-                      <strong>p.${c.sourcePage || '-'}</strong>
+                      <strong>${c._qnum ? `#${c._qnum}번` : `문항 ${idx + 1}`}</strong>
                     </label>
-                    <span class="pill ${c.images.length ? 'pill-blue' : 'pill-amber'}">${c.images.length ? '임상 사진 자동 추출' : '텍스트 중심'}</span>
-                    ${c.explanation ? `<span class="pill pill-green">해설 자동 병합됨</span>` : ''}
+                    <span class="pill">p.${c.sourcePage || '-'}</span>
+                    ${c._author ? `<span class="pill">${escapeHtml(c._author)}</span>` : ''}
+                    ${hasCImgs
+                      ? `<span class="pill pill-blue">🖼️ 사진 선지 ${cImgCount}개</span>`
+                      : (c.images && c.images.length
+                          ? `<span class="pill pill-blue">임상 사진 ${c.images.length}장</span>`
+                          : `<span class="pill">텍스트 문항</span>`)}
+                    ${ansIndices.length
+                      ? `<span class="pill pill-green">🔵 ${ansIndices.length > 1 ? '복수 정답' : '정답'}(${ansNumLabel}번)</span>`
+                      : `<span class="pill pill-amber">정답 미지정</span>`}
+                    ${c.explanation ? `<span class="pill pill-green">해설 포함</span>` : ''}
                   </div>
+                  <button type="button" class="btn btn-ghost btn-sm" data-pdf-del="${idx}">제거</button>
                 </div>
 
-                <div style="font-size: 0.88rem; color: var(--text); margin-bottom: 8px; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;">
-                  ${escapeHtml(stripClozeMarkup(c.stem) || '(발문 없음)')}
+                <textarea class="textarea mb-1" style="min-height: 62px; padding: 7px 11px; font-size: 0.86rem;"
+                  data-preview-stem="${idx}"
+                  placeholder="발문">${escapeHtml(c.stem)}</textarea>
+
+                <div class="row mb-1" style="gap: 8px;">
+                  <input type="text" class="input" style="flex: 1; padding: 7px 11px; font-size: 0.88rem; font-weight: 700;"
+                    data-preview-answer="${idx}"
+                    value="${escapeHtml(c.answer)}"
+                    placeholder="병명 / 정답 입력 (또는 아래 선지 클릭)" />
                 </div>
 
-                <div class="row" style="gap: 8px;">
-                  <input type="text" class="input" style="flex: 1; padding: 7px 11px; font-size: 0.88rem;" data-preview-answer="${idx}" value="${escapeHtml(c.answer)}" placeholder="병명 / 정답 입력 (또는 아래 선지 클릭)" />
-                </div>
+                ${choicesPreviewHtml}
 
-                ${chips ? `<div class="chip-wrap">${chips}</div>` : ''}
+                ${c.explanation ? `
+                  <textarea class="textarea" style="min-height: 46px; padding: 6px 10px; font-size: 0.82rem; color: var(--text-muted);"
+                    data-preview-explain="${idx}"
+                    placeholder="해설">${escapeHtml(c.explanation)}</textarea>
+                ` : ''}
               </div>
             </div>
           `;
@@ -9494,15 +10239,45 @@
 
       // PDF Preview Actions (delegated)
       document.getElementById('pdfPreviewList').addEventListener('click', (e) => {
-        const chip = e.target.closest('.choice-chip');
+        const chip = e.target.closest('[data-pidx]');
         if (chip) {
           const pi = parseInt(chip.dataset.pidx, 10);
           const ci = parseInt(chip.dataset.cidx, 10);
           const card = parsedPreviewCards[pi];
-          const nextIndices = toggleAnswerIndex(getCorrectChoiceIndices(card), ci, (card.choices || []).length);
+          const maxLen = Math.max(getChoiceCount(card), ci + 1);
+          const nextIndices = toggleAnswerIndex(getCorrectChoiceIndices(card), ci, maxLen);
           card.answerChoiceIndices = nextIndices;
           card.answerChoiceIndex = nextIndices.length ? nextIndices[0] : -1;
-          card.answer = formatAnswerFromIndices(card.choices || [], nextIndices);
+          card.answer = formatAnswerFromIndices(card.choices || [], nextIndices, card.choiceImages || []);
+          renderPdfPreview();
+          return;
+        }
+        const czoom = e.target.closest('[data-pdf-czoom]');
+        if (czoom) {
+          const pi = parseInt(czoom.dataset.pdfCzoom, 10);
+          const ci = parseInt(czoom.dataset.cidx, 10);
+          const src = parsedPreviewCards[pi]?.choiceImages?.[ci];
+          if (src) openLightbox(src);
+          return;
+        }
+        const zoomBox = e.target.closest('[data-pdf-zoom]');
+        if (zoomBox) {
+          const pi = parseInt(zoomBox.dataset.pdfZoom, 10);
+          const c = parsedPreviewCards[pi];
+          const src = c?.images?.[0] || (hasChoiceImages(c) ? c.choiceImages.find(Boolean) : null) || c?.pageImage;
+          if (src) openLightbox(src);
+          return;
+        }
+        const origBtn = e.target.closest('[data-pdf-orig]');
+        if (origBtn) {
+          const pi = parseInt(origBtn.dataset.pdfOrig, 10);
+          if (parsedPreviewCards[pi]?.pageImage) openLightbox(parsedPreviewCards[pi].pageImage);
+          return;
+        }
+        const delBtn = e.target.closest('[data-pdf-del]');
+        if (delBtn) {
+          const pi = parseInt(delBtn.dataset.pdfDel, 10);
+          parsedPreviewCards.splice(pi, 1);
           renderPdfPreview();
           return;
         }
@@ -9512,7 +10287,7 @@
           openCropper(parsedPreviewCards[pi].pageImage, (croppedUrl) => {
             parsedPreviewCards[pi].images.unshift(croppedUrl);
             renderPdfPreview();
-            showToast('슬라이드에서 사진이 추출되었습니다.', 'success');
+            showToast('원본 페이지에서 사진이 추출되었습니다.', 'success');
           });
         }
       });
@@ -9529,6 +10304,12 @@
         if (e.target.dataset.previewAnswer !== undefined) {
           const pi = parseInt(e.target.dataset.previewAnswer, 10);
           parsedPreviewCards[pi].answer = e.target.value;
+        } else if (e.target.dataset.previewStem !== undefined) {
+          const pi = parseInt(e.target.dataset.previewStem, 10);
+          parsedPreviewCards[pi].stem = e.target.value;
+        } else if (e.target.dataset.previewExplain !== undefined) {
+          const pi = parseInt(e.target.dataset.previewExplain, 10);
+          parsedPreviewCards[pi].explanation = e.target.value;
         }
       });
 
@@ -9537,10 +10318,31 @@
         renderPdfPreview();
       });
 
+      document.getElementById('btnExportParsedJson').addEventListener('click', () => {
+        const cards = buildFinalCardsFromPdfPreview();
+        if (!cards.length) {
+          showToast('JSON으로 추출할 카드를 1개 이상 선택해 주세요.', 'error');
+          return;
+        }
+        const deckBase = (document.getElementById('pdfDeckName').value.trim() || cards[0].deck || 'medsnap-exam')
+          .replace(/[\/:*?"<>|\s]+/g, '_')
+          .slice(0, 40);
+        const payload = {
+          app: 'MedSnap Anki',
+          version: 1,
+          exportedAt: new Date().toISOString(),
+          cardCount: cards.length,
+          cards
+        };
+        const jsonStr = JSON.stringify(payload);
+        const sizeMb = (jsonStr.length / (1024 * 1024)).toFixed(2);
+        const blob = new Blob([jsonStr], { type: 'application/json' });
+        downloadBlob(blob, `${deckBase}_${cards.length}cards_${todayKey()}.json`);
+        showToast(`💾 ${cards.length}장 JSON 파일 추출 완료! (${sizeMb} MB)`, 'success');
+      });
+
       document.getElementById('btnSaveParsed').addEventListener('click', async () => {
-        const toSave = parsedPreviewCards
-          .filter(c => c._include)
-          .map(c => createEmptyCard(c));
+        const toSave = buildFinalCardsFromPdfPreview();
         if (!toSave.length) {
           showToast('저장할 카드를 1개 이상 선택해 주세요.', 'error');
           return;
